@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by `(marker_1, marker_2)` in C locale with `marker_1` and `marker_2` placed
   first.
 
+### Fixed
+
+- Component IDs read from PXL files are now passed to DuckDB as bound query
+  parameters in `fetch_node_neighborhoods()`, `PixelDB$components_layout()`,
+  `PixelDB$components_marker_counts()` and `PixelDB$components_cell_graph()`
+  (used by `ReadPNA_layouts()` and `LoadCellGraphs()`), instead of being pasted
+  into the SQL text. A component ID containing quotes could previously run
+  arbitrary SQL. The PXL file path used to attach files for lazy tables is now
+  quoted as well.
+
 ## [0.27.0] - 2026-11-26
 
 ### Added
