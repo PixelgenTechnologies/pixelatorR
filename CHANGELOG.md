@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `PixelDB$compute_proximity_scores()` computes analytical proximity scores
+  (`join_count`, `join_count_expected_mean`, `log2_ratio`, and optionally
+  `join_count_expected_sd`, `join_count_z`, and `join_count_p` when
+  `calc_z_score = TRUE`) directly from the `edgelist` table in DuckDB under an
+  edge-level permutation null model matching upstream `pixelator`, materializing
+  a temporary table without loading `CellGraph` objects into memory or requiring
+  external DuckDB extensions. Supports component/marker filtering, unbiased
+  `min_marker_count` output filtering, `min_std` z-score clamping, and both
+  single-sample and `sample`-grouped multi-sample `.pxl` files.
+
 ## [0.27.0] - 2026-11-26
 
 ### Added
