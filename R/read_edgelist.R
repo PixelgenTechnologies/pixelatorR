@@ -43,7 +43,7 @@ ReadMPX_arrow_edgelist <- function(
   }
 
   # Extract the edgelist parquet file
-  edge_list_dir <- fs::path_temp()
+  edge_list_dir <- fs::file_temp(pattern = "edgelist_dir")
   if (!is.null(edge_list_file)) {
     # Validate path string
     assert_single_value(edge_list_file, type = "string")
@@ -57,10 +57,18 @@ ReadMPX_arrow_edgelist <- function(
   }
 
   # Extract the edgelist.parquet file
-  utils::unzip(pxl_file, files = "edgelist.parquet", exdir = edge_list_dir)
-  if (!is.null(edge_list_file)) {
+  check <- tryCatch(
+    .unzip_pxl_members(pxl_file, files = "edgelist.parquet", exdir = edge_list_dir),
+    error = function(e) e
+  )
+  if (inherits(check, "error")) {
+    unlink(edge_list_dir, recursive = TRUE)
+    cnd_signal(check)
+  }
+  if (edge_list_file != check) {
     # Move the file to the desired location if edge_list_file is provided
-    fs::file_move(fs::path(edge_list_dir, "edgelist.parquet"), edge_list_file)
+    fs::file_move(check, edge_list_file)
+    unlink(edge_list_dir, recursive = TRUE)
   }
 
   # Read the parquet file

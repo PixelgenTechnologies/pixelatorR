@@ -369,12 +369,20 @@ LoadCellGraphs.MPXAssay <- function(
     }
 
     # Unzip the edgelist parquet file to tmpdir
-    utils::unzip(f, exdir = tempdir(), files = "edgelist.parquet")
-    unz_pq_file <- file.path(tempdir(), "edgelist.parquet")
+    exdir_temp <- fs::file_temp(pattern = "edgelist_dir")
+    unz_pq_file <- tryCatch(
+      .unzip_pxl_members(f, files = "edgelist.parquet", exdir = exdir_temp),
+      error = function(e) e
+    )
+    if (inherits(unz_pq_file, "error")) {
+      unlink(exdir_temp, recursive = TRUE)
+      cnd_signal(unz_pq_file)
+    }
     pq_file <- fs::file_temp(ext = "parquet")
 
     # The file is renamed to make sure it has a unique path
     fs::file_move(unz_pq_file, pq_file)
+    unlink(exdir_temp, recursive = TRUE)
 
     # Read the edgelist in memory, but only the necessary columns
     ar <- arrow::read_parquet(

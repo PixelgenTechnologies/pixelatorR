@@ -18,7 +18,10 @@ the output from \code{h5read}}
 A count matrix or a list if \code{return_list = TRUE}
 }
 \description{
-Read a count matrix from a pxl file
+The \code{adata.h5ad} member is extracted into a fresh temporary directory.
+Extraction is refused with an error of class \code{pixelator_zip_member_too_large}
+if its uncompressed size exceeds \code{getOption("pixelatorR.max_zip_member_bytes", 2^30)}
+bytes. See \code{\link{pixelatorR_options}}.
 }
 \examples{
 library(pixelatorR)

@@ -47,6 +47,118 @@
   return(temp_layout_dir)
 }
 
+#' Get the maximum number of bytes that may be extracted from a PXL file
+#'
+#' Reads the global option \code{pixelatorR.max_zip_member_bytes}. See
+#' \code{\link{pixelatorR_options}}.
+#'
+#' @noRd
+.pxl_zip_member_limit <- function() {
+  limit <- getOption("pixelatorR.max_zip_member_bytes", 2^30)
+  if (!is.numeric(limit) || length(limit) != 1 || is.na(limit) || limit <= 0) {
+    cli::cli_abort(
+      c("x" = "Option {.code pixelatorR.max_zip_member_bytes} must be a single positive number.")
+    )
+  }
+  return(limit)
+}
+
+#' Abort because a PXL member exceeds the extraction limit
+#'
+#' @noRd
+.abort_zip_member_too_large <- function(pxl_file, member, limit, call = caller_env()) {
+  cli::cli_abort(
+    c(
+      "x" = "Refusing to extract {.str {member}} from {.file {pxl_file}}: the uncompressed data exceeds {limit} bytes.",
+      "i" = "Increase {.code options(pixelatorR.max_zip_member_bytes = ...)} if the file is trusted."
+    ),
+    class = "pixelator_zip_member_too_large",
+    member = member,
+    limit = limit,
+    call = call
+  )
+}
+
+#' Extract members from a PXL file with a bound on the uncompressed size
+#'
+#' Members are decompressed through a stream and written to \code{exdir}. The
+#' declared sizes in the zip listing are checked first, but the limit is
+#' enforced on the bytes actually produced by decompression, so a listing
+#' that under-reports a member's size cannot be used to write more than
+#' \code{limit} bytes in total.
+#'
+#' @param pxl_file Path to a PXL (zip) file
+#' @param files Names of the members to extract
+#' @param exdir Directory to extract the members into
+#' @param call Environment used in error messages
+#'
+#' @return The paths to the extracted files
+#'
+#' @noRd
+.unzip_pxl_members <- function(pxl_file, files, exdir, call = caller_env()) {
+  limit <- .pxl_zip_member_limit()
+
+  unsafe <- files[grepl("(^|[/\\\\])\\.\\.([/\\\\]|$)", files) | grepl("^([/\\\\~]|[A-Za-z]:)", files)]
+  if (length(unsafe) > 0) {
+    cli::cli_abort(
+      c("x" = "Refusing to extract {.str {unsafe[1]}} from {.file {pxl_file}}: invalid member path."),
+      call = call
+    )
+  }
+
+  listing <- utils::unzip(pxl_file, list = TRUE)
+  missing_files <- setdiff(files, listing$Name)
+  if (length(missing_files) > 0) {
+    cli::cli_abort(
+      c("x" = "{.str {missing_files}} {?is/are} missing from {.file {pxl_file}}"),
+      call = call
+    )
+  }
+  declared <- cumsum(as.numeric(listing$Length[match(files, listing$Name)]))
+  if (any(declared > limit)) {
+    .abort_zip_member_too_large(pxl_file, files[which(declared > limit)[1]], limit, call = call)
+  }
+
+  fs::dir_create(exdir)
+  written <- 0
+  chunk_size <- 8 * 1024^2
+  out_files <- file.path(exdir, files)
+  for (i in seq_along(files)) {
+    dest <- out_files[i]
+    if (grepl("/$", files[i])) {
+      fs::dir_create(dest)
+      next
+    }
+    fs::dir_create(dirname(dest))
+    con_in <- unz(pxl_file, files[i], open = "rb")
+    con_out <- file(dest, open = "wb")
+    complete <- FALSE
+    tryCatch(
+      {
+        repeat {
+          buf <- readBin(con_in, what = "raw", n = min(chunk_size, limit - written + 1))
+          if (length(buf) == 0) break
+          if (written + length(buf) > limit) {
+            .abort_zip_member_too_large(pxl_file, files[i], limit, call = call)
+          }
+          writeBin(buf, con_out)
+          written <- written + length(buf)
+        }
+        complete <- TRUE
+      },
+      finally = {
+        close(con_in)
+        close(con_out)
+        if (!complete) {
+          unlink(out_files[seq_len(i)])
+        }
+      }
+    )
+  }
+
+  return(out_files)
+}
+
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 # VALIDATION FUNCTIONS
 # %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

@@ -1,5 +1,10 @@
 #' Read a count matrix from a pxl file
 #'
+#' The \code{adata.h5ad} member is extracted into a fresh temporary directory.
+#' Extraction is refused with an error of class \code{pixelator_zip_member_too_large}
+#' if its uncompressed size exceeds \code{getOption("pixelatorR.max_zip_member_bytes", 2^30)}
+#' bytes. See \code{\link{pixelatorR_options}}.
+#'
 #' @param filename Path to a PXL file
 #' @param return_list If TRUE, returns a list with the expression matrix and
 #' the output from \code{h5read}
@@ -34,21 +39,25 @@ ReadMPX_counts <- function(
   }
 
   # Unzip pxl file
-  assert_file_ext(filename, ext = "pxl")
-  check <- tryCatch(utils::unzip(filename, files = "adata.h5ad", exdir = fs::path_temp()),
+  exdir_temp <- fs::file_temp(pattern = "adata_dir")
+  check <- tryCatch(.unzip_pxl_members(filename, files = "adata.h5ad", exdir = exdir_temp),
     error = function(e) e,
     warning = function(w) w
   )
-  if (inherits(x = check, what = "simpleWarning")) {
+  if (inherits(x = check, what = c("error", "warning"))) {
+    unlink(exdir_temp, recursive = TRUE)
+    if (inherits(check, "pixelator_zip_member_too_large")) {
+      cnd_signal(check)
+    }
     cli::cli_abort(
       c("x" = "Failed to unzip 'adata.h5ad' data")
     )
   }
 
   # Read temporary file
-  adata_file <- file.path(fs::path_temp(), "adata.h5ad")
   tmp_file <- fs::file_temp(ext = "h5ad")
-  fs::file_move(adata_file, tmp_file)
+  fs::file_move(check, tmp_file)
+  unlink(exdir_temp, recursive = TRUE)
   hd5_object <- hdf5r::H5File$new(tmp_file, "r")
 
   # Extract contents
@@ -376,14 +385,18 @@ ReadMPX_item <- function(
           item_name <- paste0(item, ".parquet")
 
           # Unzip item to temporary directory
-          check <- try(
+          check <- tryCatch(
             {
-              utils::unzip(filename, files = item_name, exdir = exdir_temp)
+              .unzip_pxl_members(filename, files = item_name, exdir = exdir_temp)
             },
-            silent = TRUE
+            error = function(e) e
           )
 
-          if (inherits(check, "try-error")) {
+          if (inherits(check, "error")) {
+            unlink(exdir_temp, recursive = TRUE)
+            if (inherits(check, "pixelator_zip_member_too_large")) {
+              cnd_signal(check)
+            }
             abort(glue("Failed to extract '{item_name}' from '{filename}'"))
           }
 
@@ -473,13 +486,9 @@ ReadMPX_metadata <- function(
   assert_file_exists(filename)
   assert_file_ext(filename, ext = "pxl")
 
-  temp_dir <- fs::path_temp()
-  temp_file <- fs::path(temp_dir, "metadata.json")
-  utils::unzip(
-    zipfile = filename,
-    files = "metadata.json",
-    exdir = temp_dir
-  )
+  temp_dir <- fs::file_temp(pattern = "metadata_dir")
+  on.exit(unlink(temp_dir, recursive = TRUE), add = TRUE)
+  temp_file <- .unzip_pxl_members(filename, files = "metadata.json", exdir = temp_dir)
 
   # Read meta data from JSON file
   meta_data <- jsonlite::read_json(temp_file, simplifyVector = TRUE) |>
@@ -668,7 +677,14 @@ ReadMPX_layouts <- function(
   }
   layout_files <- layout_files |>
     filter(component %in% cells)
-  utils::unzip(filename, files = layout_files$file, exdir = temp_layout_dir)
+  check <- tryCatch(
+    .unzip_pxl_members(filename, files = layout_files$file, exdir = temp_layout_dir),
+    error = function(e) e
+  )
+  if (inherits(check, "error")) {
+    unlink(temp_layout_dir, recursive = TRUE)
+    cnd_signal(check)
+  }
 
   # Load hive-styled parquet files
   coords <- arrow::open_dataset(temp_layout_dir)
