@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Functions that extract members from MPX PXL files (`ReadMPX_counts()`,
+  `ReadMPX_Seurat()`, `ReadMPX_item()`, `ReadMPX_arrow_edgelist()`,
+  `ReadMPX_metadata()`, `ReadMPX_layouts()`, `LoadCellGraphs()` and
+  `WriteMPX_pxl_file()`) now stop with an error of class
+  `pixelator_zip_member_too_large` once the uncompressed data would exceed the
+  new `pixelatorR.max_zip_member_bytes` option (default 1 GiB), so a small,
+  highly compressed PXL file can no longer fill the temporary directory's disk.
+  Members are extracted into fresh temporary directories that are removed after
+  reading.
+
 ## [0.27.0] - 2026-11-26
 
 ### Added
