@@ -1601,68 +1601,86 @@ CalculateDispersion <- function(
 
 #' Compute proximity scores
 #'
-#' This function computes proximity scores for pairs of proteins in a PNA graph.
-#' First, the observed join_counts are calculated. The direction of the join counts
-#' is ignored, meaning that the join_counts are combined for both directions (e.g. A/B = B/A).
+#' Computes pairwise protein proximity scores for PNA cell graphs. Observed join
+#' counts are undirected, combining both edge orientations for heterotypic pairs
+#' (\eqn{A \neq B}).
 #'
-#' The mean and standard deviations are calculated either from permutations or using analytical formulas.
-#' See details below.
-#'
-#' Finally, two proximity metrics are computed from the resulting join_count statistics.
+#' Expected join counts and standard deviations are calculated under an
+#' edge-level permutation null model, either analytically or by Monte Carlo
+#' simulation, and used to derive z-scores, two-sided normal p-values, and
+#' \code{log2_ratio} enrichment scores.
 #'
 #' @section Analytical proximity score:
-#' The expected mean is calculated as \eqn{p_{umi1,m1} * p_{umi2,m2} * S0}, where \eqn{p_{umi1,m1}}
-#' and \eqn{p_{umi2,m2}}  are the frequencies of the two markers in the graph for umi1 and umi2 nodes,
-#' respectively. \eqn{S0} is the total number of edges in the graph.
-#' The formula for the variance of the join count statistic is given by (eq. 8, Epperson, B. K. 2002):
+#' Within a component containing \eqn{E} total edges, let \eqn{e_{1,X}} and
+#' \eqn{e_{2,Y}} denote the number of edges incident to marker \eqn{X} on the
+#' \code{umi1} side and marker \eqn{Y} on the \code{umi2} side, respectively.
+#' Under independent random permutation of \code{umi1}-side and \code{umi2}-side
+#' marker labels across the \eqn{E} edges, the ordered count \eqn{N_{XY}} has:
 #' \deqn{
-#' Var_{m1m2} = \frac{1}{4} \times (2S1p_{umi1,m1}p_{umi2,m2} + (S2 - 2S1)(p_{umi1,m1}p_{umi2,m2}(p_{umi1,m1} +
-#' p_{umi2,m2})) + 4(S1 - S2)(p_{umi1,m1}^2p_{umi2,m2}^2))
+#' \mathbb{E}[N_{XY}] = E p_X q_Y, \qquad
+#' \mathrm{Var}[N_{XY}] = E p_X q_Y + E(E - 1) a_X b_Y - (E p_X q_Y)^2
 #' }
+#' where \eqn{p_X = e_{1,X} / E}, \eqn{q_Y = e_{2,Y} / E},
+#' \eqn{a_X = e_{1,X}(e_{1,X} - 1) / (E(E - 1))}, and
+#' \eqn{b_Y = e_{2,Y}(e_{2,Y} - 1) / (E(E - 1))}.
 #'
-#' where
+#' For undirected marker pairs \eqn{(A, B)} with \eqn{A \le B}:
+#' - Homotypic (\eqn{A = B}): \eqn{\mu = \mathbb{E}[N_{AA}]} and
+#'   \eqn{\sigma^2 = \mathrm{Var}[N_{AA}]}.
+#' - Heterotypic (\eqn{A < B}): \eqn{\mu = \mathbb{E}[N_{AB}] + \mathbb{E}[N_{BA}]}
+#'   and \eqn{\sigma^2 = \mathrm{Var}[N_{AB}] + \mathrm{Var}[N_{BA}] + 2\,\mathrm{Cov}[N_{AB}, N_{BA}]},
+#'   with \eqn{\mathrm{Cov}[N_{AB}, N_{BA}] = \frac{e_{1,A} e_{1,B} e_{2,A} e_{2,B}}{E(E - 1)}
+#'   - \mathbb{E}[N_{AB}]\mathbb{E}[N_{BA}]}.
 #'
-#' \deqn{
-#' S1 = \frac{1}{2} \times (\sum_{i,j} (A_{ij} + A_{ji})^2)
-#' }
-#'
-#' and
-#'
-#' \deqn{
-#' S2 = \sum_{i} \left(\sum_{j} (A_{ij} + A_{ji})^2\right)
-#' }
+#' Note that all edges in the component are retained when computing total edge
+#' counts and marker edge frequencies so that \code{min_marker_count} and
+#' \code{markers} only filter the returned output pairs without biasing the null
+#' distribution.
 #'
 #' @section Permuted proximity score:
-#' The expected mean and standard deviation are calculated from a number of permutations of the graph.
-#' In each permutation, the marker labels of the nodes are shuffled, and the join counts are recalculated.
-#' The expected mean is then calculated as the mean of the join counts across all permutations, and the
-#' expected standard deviation is calculated as the standard deviation of the join counts across all
-#' permutations.
+#' In \code{mode = "permutation"}, random two-way contingency tables with fixed
+#' \code{umi1}-side and \code{umi2}-side marker edge marginals across all \eqn{E}
+#' edges are drawn via \code{\link[stats]{r2dtable}}, corresponding to
+#' independently permuting edge marker labels across \eqn{E} edges in each
+#' iteration. Expected means and standard deviations are estimated from the
+#' sample mean and sample standard deviation across \code{iterations} draws.
 #'
-#' @param object An object containing PNA graph data.
-#' @param mode Either "analytical" or "permutation". If "analytical", the
-#' expected join counts and standard deviations are calculated using analytical formulas.
-#' If "permutation", the expected join counts and standard deviations are calculated
-#' using permutations.
+#' @param object A \code{\link{CellGraph}}, \code{\link{CellGraphList}}, named
+#'   \code{list} of \code{CellGraph} objects, \code{PNAAssay}, \code{PNAAssay5},
+#'   or \code{Seurat} object containing PNA graph data.
+#' @param mode Either \code{"analytical"} or \code{"permutation"}.
 #' @param k `r lifecycle::badge("experimental")` The maximum number of steps in the local
-#' neighborhood to consider. Default is to only include immediate neighbors.
-#' @param iterations Number of iterations for permutation. Default is 100.
-#' @param calc_z_score Logical indicating whether to calculate z-scores.
-#' @param calc_log2_ratio Logical indicating whether to calculate log2 ratios.
-#' @param min_marker_count Minimum number of UMI counts required for a protein
-#' to be considered.
-#' @param seed Random seed for reproducibility.
-#' @param ... Additional arguments. Currently not used.
+#'   neighborhood to consider. Default is \code{1L} (immediate neighbors only).
+#' @param markers Optional character vector of marker names to restrict output
+#'   pairs to, or \code{NULL} (default) to include all markers passing
+#'   \code{min_marker_count}.
+#' @param iterations Number of iterations for permutation mode. Default is \code{100L}.
+#' @param calc_z_score Logical indicating whether to calculate \code{join_count_z}
+#'   and two-sided normal p-value \code{join_count_p} (when \code{k = 1L}).
+#'   Default is \code{TRUE}.
+#' @param calc_log2_ratio Logical indicating whether to calculate \code{log2_ratio}.
+#'   Default is \code{TRUE}.
+#' @param min_marker_count Minimum total UMI count (\code{umi1 + umi2}) in a
+#'   component required for a marker to be included in output pairs. Defaults to
+#'   \code{10L}. Set to \code{0L} or \code{NULL} to include all markers.
+#' @param min_std Positive finite numeric floor applied to the standard deviation
+#'   denominator when calculating \code{join_count_z}. Defaults to \code{1.0}.
+#' @param seed Random seed for reproducibility in permutation mode. Default is \code{123L}.
+#' @param ... Additional arguments passed to methods.
 #'
 #' @return A tibble with the following columns:
-#'  - `marker_1`: Name of the first marker.
+#'  - `marker_1`: Name of the first marker (\code{marker_1 <= marker_2} in C locale).
 #'  - `marker_2`: Name of the second marker.
-#'  - `join_count`: Observed join count.
-#'  - `join_count_expected_mean`: Expected mean join count.
-#'  - `join_count_expected_sd`: Expected standard deviation of the join count. (only if k = 1)
-#'  - `join_count_z`: Z-score for the observed join count. (optional for k = 1)
-#'  - `log2_ratio`: Log2 ratio of observed join count to expected mean. (optional)
-#'  - `component`: PNA component name. Only provided for some methods.
+#'  - `join_count`: Observed undirected join count.
+#'  - `join_count_expected_mean`: Expected join count under the edge-permutation null.
+#'  - `join_count_expected_sd`: Expected standard deviation of the join count (only when \code{k = 1L}).
+#'  - `join_count_z`: Z-score for the observed join count
+#'    (when \code{calc_z_score = TRUE} and \code{k = 1L}).
+#'  - `join_count_p`: Two-sided normal p-value for \code{join_count_z}
+#'    (when \code{calc_z_score = TRUE} and \code{k = 1L}).
+#'  - `log2_ratio`: Log2 ratio \code{log2(max(join_count, 1) / max(join_count_expected_mean, 1))}
+#'    (when \code{calc_log2_ratio = TRUE}).
+#'  - `component`: Component name (included for multi-graph container methods).
 #'
 #' @rdname ComputeProximityScores
 #'
