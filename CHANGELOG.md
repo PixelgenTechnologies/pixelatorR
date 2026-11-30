@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `PixelDB$compute_proximity_scores()` computes analytical proximity scores
+  (`join_count`, `join_count_expected_mean`, `log2_ratio`, and optionally
+  `join_count_expected_sd`, `join_count_z`, and `join_count_p` when
+  `calc_z_score = TRUE`) directly from the `edgelist` table in DuckDB under an
+  edge-level permutation null model matching upstream `pixelator`, materializing
+  a temporary table without loading `CellGraph` objects into memory or requiring
+  external DuckDB extensions. Supports component/marker filtering, unbiased
+  `min_marker_count` output filtering, `min_std` z-score clamping, and both
+  single-sample and `sample`-grouped multi-sample `.pxl` files.
+- `ComputeProximityScores()` gains a `CellGraphList` method, `markers` and
+  `min_std` arguments, and includes the two-sided normal p-value `join_count_p`
+  when `calc_z_score = TRUE`. When `cells = NULL`, `PNAAssay`, `PNAAssay5`, and
+  `Seurat` methods now automatically skip unloaded (`NULL`) cell graphs instead
+  of failing.
+
+### Changed
+
+- **Breaking:** `ComputeProximityScores()` now computes expected join counts and
+  standard deviations under the edge-level permutation null model (using marker
+  edge frequencies in `mode = "analytical"` and `stats::r2dtable()` edge-label
+  contingency permutations in `mode = "permutation"`, retaining all edges before
+  `min_marker_count` / `markers` output filtering), matching upstream
+  `pixelator` and `PixelDB$compute_proximity_scores()`. Output rows are sorted
+  by `(marker_1, marker_2)` in C locale with `marker_1` and `marker_2` placed
+  first.
+
 ## [0.27.0] - 2026-11-26
 
 ### Added

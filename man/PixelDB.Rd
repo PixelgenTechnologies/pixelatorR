@@ -120,6 +120,18 @@ prox |> head()
 
 
 ## ------------------------------------------------
+## Method `PixelDB$compute_proximity_scores`
+## ------------------------------------------------
+
+db <- PixelDB$new(pxl_file)
+proximity <- db$compute_proximity_scores(
+  components = "0a45497c6bfbfb22",
+  markers = c("B2M", "HLA-ABC")
+)
+proximity \%>\% head()
+
+
+## ------------------------------------------------
 ## Method `PixelDB$cell_meta`
 ## ------------------------------------------------
 
@@ -211,6 +223,7 @@ db$close()
 \item \href{#method-PixelDB-fetch_table_subset}{\code{PixelDB$fetch_table_subset()}}
 \item \href{#method-PixelDB-counts}{\code{PixelDB$counts()}}
 \item \href{#method-PixelDB-proximity}{\code{PixelDB$proximity()}}
+\item \href{#method-PixelDB-compute_proximity_scores}{\code{PixelDB$compute_proximity_scores()}}
 \item \href{#method-PixelDB-cell_meta}{\code{PixelDB$cell_meta()}}
 \item \href{#method-PixelDB-protein_meta}{\code{PixelDB$protein_meta()}}
 \item \href{#method-PixelDB-run_meta}{\code{PixelDB$run_meta()}}
@@ -511,6 +524,80 @@ A \code{tbl_df} with the proximity scores
 \preformatted{# Fetch the proximity scores
 prox <- db$proximity()
 prox |> head()
+
+}
+\if{html}{\out{</div>}}
+
+}
+
+}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-PixelDB-compute_proximity_scores"></a>}}
+\if{latex}{\out{\hypertarget{method-PixelDB-compute_proximity_scores}{}}}
+\subsection{Method \code{compute_proximity_scores()}}{
+Compute analytical proximity scores directly from the edgelist
+
+The expected join counts and their standard deviations are calculated
+analytically under an edge-level permutation null model where \code{marker_1}
+and \code{marker_2} labels are independently shuffled across the edges of
+each component. The calculation is performed entirely in DuckDB and does not
+require loading \code{CellGraph} objects into memory. Since PXL files are
+opened read-only, the result is materialized as a temporary table that exists
+for the lifetime of this connection. By default, the temporary table is
+named \code{proximity} and shadows a persisted table with the same name.
+
+By default, the method returns observed and expected join counts together
+with the \code{log2_ratio}. Expected standard deviations, z-scores, and
+two-sided normal p-values can be included by setting
+\code{calc_z_score = TRUE}.
+\subsection{Usage}{
+\if{html}{\out{<div class="r">}}\preformatted{PixelDB$compute_proximity_scores(
+  components = NULL,
+  markers = NULL,
+  calc_z_score = FALSE,
+  min_marker_count = 10L,
+  min_std = 1,
+  name = "proximity"
+)}\if{html}{\out{</div>}}
+}
+
+\subsection{Arguments}{
+\if{html}{\out{<div class="arguments">}}
+\describe{
+\item{\code{components}}{A character vector of component names to include, or
+\code{NULL} to include all components.}
+
+\item{\code{markers}}{A character vector of marker names to include, or
+\code{NULL} to include all markers.}
+
+\item{\code{calc_z_score}}{Logical indicating whether to calculate z-scores and
+p-values. Default is \code{FALSE}.}
+
+\item{\code{min_marker_count}}{An integer specifying the minimum total marker count
+(sum of UMI counts across umi1 and umi2) for a marker to be considered in proximity pair
+expansion. Defaults to \code{10L}. Set to \code{NULL} or \code{0L} to include all markers.
+Note that all edges are retained for computing expected frequencies and observed join counts
+to prevent bias.}
+
+\item{\code{min_std}}{A non-negative numeric value specifying the minimum standard
+deviation used in the denominator when calculating \code{join_count_z}.
+Defaults to \code{1.0}.}
+
+\item{\code{name}}{Name of the temporary table in which to store the results.}
+}
+\if{html}{\out{</div>}}
+}
+\subsection{Returns}{
+A \code{tbl_lazy} referring to the temporary proximity table
+}
+\subsection{Examples}{
+\if{html}{\out{<div class="r example copy">}}
+\preformatted{db <- PixelDB$new(pxl_file)
+proximity <- db$compute_proximity_scores(
+  components = "0a45497c6bfbfb22",
+  markers = c("B2M", "HLA-ABC")
+)
+proximity \%>\% head()
 
 }
 \if{html}{\out{</div>}}
