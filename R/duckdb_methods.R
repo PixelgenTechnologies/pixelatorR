@@ -406,8 +406,9 @@ PixelDB <- R6Class(
     #' named \code{proximity} and shadows a persisted table with the same name.
     #'
     #' By default, the method returns observed and expected join counts together
-    #' with the \code{log2_ratio}. Z-scores and p-values are optional because they
-    #' require DuckDB's stochastic extension.
+    #' with the \code{log2_ratio}. Expected standard deviations, z-scores, and
+    #' two-sided normal p-values can be included by setting
+    #' \code{calc_z_score = TRUE}.
     #'
     #' @param components A character vector of component names to include, or
     #' \code{NULL} to include all components.
@@ -457,18 +458,6 @@ PixelDB <- R6Class(
       }
       assert_single_value(name, "string")
 
-      if (calc_z_score) {
-        # The stochastic extension supplies dist_normal_cdf(), which is used for
-        # the two-sided p-value. It may already be installed by DuckDB.
-        tryCatch(
-          DBI::dbExecute(private$con, "LOAD stochastic"),
-          error = function(e) {
-            DBI::dbExecute(private$con, "INSTALL stochastic FROM community")
-            DBI::dbExecute(private$con, "LOAD stochastic")
-          }
-        )
-      }
-
       all_tables <- DBI::dbListTables(private$con)
       edgelist_columns <- DBI::dbListFields(private$con, "edgelist")
       use_min_marker <- !is.null(min_marker_count) && min_marker_count > 0L
@@ -513,7 +502,11 @@ PixelDB <- R6Class(
         )
       )
 
-      return(tbl(private$con, name))
+      res <- tbl(private$con, name)
+      # Keep this PixelDB instance reachable for the lifetime of the lazy table
+      # so finalize() does not disconnect private$con while queries are running.
+      res$src$pixel_db <- self
+      return(res)
     },
     #' @description
     #' Fetches the __adata__obs meta data
@@ -1139,14 +1132,25 @@ PixelDB <- R6Class(
     }
   ),
   private = list(
+    # Path to the underlying .pxl DuckDB database file on disk.
     file = NULL,
+    # Open DBI connection to `file`.
     con = NULL,
+    # Whether to open `file` in read-only mode (`getOption("pixelatorR.read_only", TRUE)`).
     read_only = TRUE,
+    # Optional integer DuckDB execution thread count for this connection.
     threads = NULL,
+    # Optional string DuckDB buffer pool memory limit (e.g. `"512MB"`).
     memory_limit = NULL,
+    # Cached cell-by-marker UMI count matrix (`dgCMatrix`) populated lazily by `counts()`.
     counts_cache = NULL,
+    # Named list caching per-table component rowid indices built by `get_component_index()`.
     component_index_cache = NULL,
+    # Named list caching per-table booleans indicating whether rows are sorted by `component`.
     table_sorted_cache = NULL,
+
+    # Open (or re-open) the DBI connection to `private$file`, applying any per-instance
+    # `threads`, `memory_limit`, and `read_only` settings on top of `get_duckdb_config()`.
     open_connection = function() {
       cfg <- get_duckdb_config()
       if (!is.null(private$threads)) {
@@ -1178,6 +1182,18 @@ PixelDB <- R6Class(
         )
       }
     },
+
+    # Detect (and cache) whether `table_name` is stored in contiguous lexicographical
+    # `component` order on disk.
+    #
+    # Probes up to 16 evenly spaced components from `colnames(self$counts())` and checks
+    # that each probe occupies a contiguous `rowid` span (`max_id - min_id + 1 == n_rows`)
+    # with `min_id` increasing monotonically. When sorted, DuckDB's built-in row-group
+    # min/max zonemaps let `WHERE component IN (...)` prune row groups directly without
+    # paying the full-table scan cost of `get_component_index()`.
+    #
+    # @param table_name Name of a table in the `.pxl` file containing a `component` column.
+    # @return `TRUE` if `table_name` is contiguous and sorted by `component`, `FALSE` otherwise.
     is_table_sorted = function(table_name) {
       cached <- private$table_sorted_cache[[table_name]]
       if (!is.null(cached)) {
@@ -1220,6 +1236,20 @@ PixelDB <- R6Class(
       private$table_sorted_cache[[table_name]] <- is_sorted
       is_sorted
     },
+
+    # Build (and cache) a per-component rowid index for `table_name` (e.g. "edgelist"
+    # or "layouts").
+    #
+    # Queries `MIN(rowid)`, `MAX(rowid)`, and `COUNT(*)` per component in a single pass.
+    # Sets `attr(idx, "contiguous") <- TRUE` when every component occupies a dense,
+    # non-interleaved block of rows (`max_id - min_id + 1 == n_rows`). Used as a fallback
+    # when `is_table_sorted()` is `FALSE` so callers that repeatedly extract small
+    # component subsets in R loops (`layouts()`, `components_marker_counts()`, and
+    # `cell_graphs()`) can still narrow scans via `rowid BETWEEN min_id AND max_id`.
+    #
+    # @param table_name Name of a table in the `.pxl` file containing a `component` column.
+    # @return A `data.frame` with columns `component`, `min_id`, `max_id`, and `n_rows`,
+    #   plus logical attribute `"contiguous"`.
     get_component_index = function(table_name) {
       if (is.null(private$component_index_cache[[table_name]])) {
         idx <- DBI::dbGetQuery(
@@ -1238,6 +1268,24 @@ PixelDB <- R6Class(
       }
       private$component_index_cache[[table_name]]
     },
+
+    # Build a SQL subquery selecting `select_expr` from `table_name` for `components`.
+    #
+    # - When `components` is `NULL`, returns an unfiltered `SELECT ... FROM table_name`.
+    # - When `is_table_sorted(table_name)` is `TRUE` (sorted `.pxl` files), emits
+    #   `WHERE component IN (...)` directly so DuckDB's row-group zonemaps prune scans
+    #   without building a full `rowid` index.
+    # - When the table is unsorted and non-contiguous by component (interleaved rows),
+    #   also falls back to `WHERE component IN (...)` because `rowid` spans overlap.
+    # - When components are contiguous on disk but not lexicographically sorted, looks up
+    #   each component's `[min_id, max_id]` range via `get_component_index()`, merges
+    #   adjacent ranges (`min_i <= max_{i-1} + 1`), and emits a `UNION ALL` of
+    #   `WHERE rowid BETWEEN ...` scans.
+    #
+    # @param table_name Table name in the `.pxl` database.
+    # @param components Character vector of component IDs to include, or `NULL` for all.
+    # @param select_expr SQL projection expression (default `"*"`).
+    # @return A single SQL query string suitable for wrapping in `dbplyr::sql()`.
     build_component_source = function(table_name, components = NULL, select_expr = "*") {
       if (is.null(components)) {
         return(paste0("SELECT ", select_expr, " FROM ", table_name))
@@ -1295,6 +1343,57 @@ PixelDB <- R6Class(
       )
       paste(branches, collapse = " UNION ALL ")
     },
+
+    # Construct the single-pass DuckDB SQL query backing `compute_proximity_scores()`.
+    #
+    # Statistical model (matching upstream `pixelator` analytical join counts):
+    # Within each component (or `(sample, component)` group in multi-sample `.pxl` files)
+    # with `E` total edges, the null model independently permutes `marker_1` and `marker_2`
+    # labels across the `E` edges while preserving each marker's side-specific edge
+    # incidences (`e1` on `marker_1`, `e2` on `marker_2`). For ordered marker labels `(X, Y)`:
+    #   * Expected count: `E * (e1_X / E) * (e2_Y / E)`
+    #   * Variance: `E * p * q + E * (E - 1) * a * b - mean^2`, where
+    #     `a = e1_X * (e1_X - 1) / (E * (E - 1))` and `b = e2_Y * (e2_Y - 1) / (E * (E - 1))`.
+    # Undirected marker pairs `(A, B)` with `A <= B` combine ordered orientations:
+    #   * Homotypic (`A = B`): `mean = E[N_AA]`, `var = Var[N_AA]`.
+    #   * Heterotypic (`A < B`): `mean = E[N_AB] + E[N_BA]` and
+    #     `var = Var[N_AB] + Var[N_BA] + 2 * Cov[N_AB, N_BA]`.
+    # Z-scores clamp the denominator at `min_std` (`(obs - mean) / GREATEST(sd, min_std)`)
+    # while leaving `join_count_expected_sd` unclamped.
+    #
+    # Query pipeline & performance design:
+    # 1. `directed_counts` scans `edgelist` once, pre-aggregating edge counts by
+    #    `(group, marker_1, marker_2)` (shrinking e.g. ~184M edges to ~5M rows). All
+    #    markers in the selected components are kept here so `n_edges`, `e1`, `e2`, and
+    #    null moments remain unbiased when `markers` or `min_marker_count` filters output.
+    #    `current_edgelist` (with `umi1`/`umi2`) is only materialized when `__adata__X`
+    #    cannot be used to look up per-marker UMI counts.
+    # 2. `component_stats` and `marker_edge_counts` aggregate `n_edges`, `n_edge_pairs`,
+    #    `e1`, and `e2` directly from `directed_counts`.
+    # 3. `passing_markers` identifies `(group, marker)` pairs with total UMI count
+    #    `>= min_marker_count`, using `UNPIVOT` on `__adata__X` when available (fast path
+    #    for single-sample `.pxl` files) or `COUNT(DISTINCT umi1)` + `COUNT(DISTINCT umi2)`
+    #    on `current_edgelist` otherwise (multi-sample or `edgelist`-only `.pxl` files).
+    # 4. `marker_stats` restricts `marker_edge_counts` via `SEMI JOIN passing_markers` and
+    #    any `markers` filter *before* the `ma JOIN mb` (`ma.marker <= mb.marker`) self-join
+    #    in `expected_agg`, avoiding quadratic expansion of filtered-out markers.
+    # 5. `observed_agg` folds `directed_counts` into canonical undirected pairs using
+    #    `LEAST(marker_1, marker_2)` / `GREATEST(marker_1, marker_2)` and is left-joined
+    #    onto `expected_agg` so zero-count pairs are preserved with `join_count = 0`.
+    #
+    # @param components Character vector of component IDs to include, or `NULL` for all.
+    # @param markers Character vector of marker names to restrict output pairs to, or `NULL`.
+    # @param calc_z_score Logical; if `TRUE`, include `join_count_expected_sd`,
+    #   `join_count_z`, and two-sided normal p-value `join_count_p`.
+    # @param min_marker_count Minimum total UMI count (`umi1 + umi2`) in a component for a
+    #   marker to appear in output pairs (`0` or `NULL` disables filtering).
+    # @param min_std Positive numeric floor applied to the SD denominator when computing
+    #   `join_count_z`.
+    # @param edgelist_columns Character vector of column names in `edgelist` (used to detect
+    #   whether a `sample` grouping column is present).
+    # @param adata_x_columns Character vector of column names in `__adata__X` when single-sample
+    #   UMI counts can be read from `__adata__X`, or `NULL` to count distinct UMIs from `edgelist`.
+    # @return A single DuckDB SQL query string.
     build_proximity_query = function(
       components,
       markers,
@@ -1498,21 +1597,16 @@ PixelDB <- R6Class(
             0.0
           )) AS join_count_expected_sd"
         )
-        result_sd_sql <- ", exp.join_count_expected_sd"
-        z_score_sql <- glue::glue(
-          "(join_count - join_count_expected_mean) / ",
-          "GREATEST(join_count_expected_sd, {min_std_sql}) AS join_count_z,
-          2 * (
-            1 - dist_normal_cdf(
-              0.0,
-              1.0,
-              ABS(
-                (join_count - join_count_expected_mean) /
-                GREATEST(join_count_expected_sd, {min_std_sql})
-              )
-            )
-          ) AS join_count_p,"
+        result_sd_sql <- glue::glue(
+          ",
+            exp.join_count_expected_sd,
+            (COALESCE(obs.join_count, 0) - exp.join_count_expected_mean) /
+              GREATEST(exp.join_count_expected_sd, {min_std_sql}) AS join_count_z"
         )
+        # Pure-SQL two-sided normal survival function 2 * Phi(-|z|) using W. J. Cody's
+        # (1969) rational Chebyshev approximation (matching R's src/nmath/pnorm.c).
+        p_value_sql <- private$build_normal_two_sided_p_sql("join_count_z")
+        z_score_sql <- paste0(p_value_sql, " AS join_count_p,")
       } else {
         n_edge_pairs_sql <- ""
         expected_sd_sql <- ""
@@ -1608,6 +1702,84 @@ PixelDB <- R6Class(
         "
       )
     },
+
+    # Build a pure-SQL expression computing the two-sided standard normal p-value
+    # `2 * Phi(-|z|) = erfc(|z| / sqrt(2))` without external DuckDB extensions.
+    #
+    # Uses W. J. Cody's (1969) three-region rational Chebyshev approximation ("Rational
+    # Chebyshev approximations for the error function", Math. Comp. 23(107):631-637) with
+    # the exact IEEE-754 double-precision coefficients and split-exponent tail evaluation
+    # from R's `src/nmath/pnorm.c`:
+    # - Central region (`|z| <= 0.67448975`): evaluates `2 * (0.5 - |z| * P(z^2) / Q(z^2))`.
+    # - Intermediate tail (`0.67448975 < |z| <= sqrt(32)`): evaluates the complementary tail
+    #   directly as `2 * exp(-z^2 / 2) * R(|z|) / S(|z|)`, avoiding catastrophic `1 - Phi(|z|)`
+    #   cancellation past `|z| ~ 8`.
+    # - Far tail (`sqrt(32) < |z| < 38.4674`): asymptotic rational expansion in `1 / z^2`
+    #   scaled by `exp(-z^2 / 2) / |z|`. `GREATEST(z^2, 1.0)` guards `1 / z^2` against
+    #   division by zero if DuckDB eagerly evaluates subexpressions across `CASE` branches.
+    # - Underflow region (`|z| >= 38.4674`): `2 * Phi(-|z|)` underflows IEEE-754 double
+    #   precision (`< 2.2e-308`), returning `0.0`.
+    #
+    # For both tail regions, `exp(-y^2 / 2)` is factored using `y_hi = floor(16 * y) / 16`
+    # (exact in binary floating point) into `exp(-y_hi^2 / 2) * exp(-(y - y_hi) * (y + y_hi) / 2)`
+    # so squaring `y` does not lose low-order mantissa bits, preserving < 1 ULP accuracy
+    # relative to `2 * stats::pnorm(abs(z), lower.tail = FALSE)`.
+    #
+    # @param z_col SQL column name or expression giving the z-score.
+    # @return A SQL `CASE ... END` expression evaluating to a `DOUBLE` in `[0, 1]`.
+    build_normal_two_sided_p_sql = function(z_col) {
+      y <- glue::glue("ABS({z_col})")
+      ysq <- glue::glue("({z_col} * {z_col})")
+      y_hi <- glue::glue("(FLOOR({y} * 16.0) / 16.0)")
+      inv_ysq <- glue::glue("(1.0 / GREATEST({ysq}, 1.0))")
+      exp_tail <- glue::glue(
+        "(EXP(-{y_hi} * {y_hi} * 0.5) * EXP(-({y} - {y_hi}) * ({y} + {y_hi}) * 0.5))"
+      )
+      glue::glue(
+        "CASE
+          WHEN {y} <= 0.67448975 THEN
+            2.0 * (0.5 - {y} * (
+              ((((0.065682337918207449113 * {ysq} + 2.2352520354606839287) * {ysq}
+                 + 161.02823106855587881) * {ysq} + 1067.6894854603709582) * {ysq}
+                + 18154.981253343561249)
+              /
+              ((((1.0 * {ysq} + 47.20258190468824187) * {ysq}
+                 + 976.09855173777669322) * {ysq} + 10260.932208618978205) * {ysq}
+                + 45507.789335026729956)
+            ))
+          WHEN {y} <= 5.6568542494923801952 THEN
+            2.0 * {exp_tail} * (
+              ((((((((1.0765576773720192317e-8 * {y} + 0.39894151208813466764) * {y}
+                     + 8.8831497943883759412) * {y} + 93.506656132177855979) * {y}
+                    + 597.27027639480026226) * {y} + 2494.5375852903726711) * {y}
+                   + 6848.1904505362823326) * {y} + 11602.651437647350124) * {y}
+                  + 9842.7148383839780218)
+              /
+              ((((((((1.0 * {y} + 22.266688044328115691) * {y}
+                     + 235.38790178262499861) * {y} + 1519.377599407554805) * {y}
+                    + 6485.558298266760755) * {y} + 18615.571640885098091) * {y}
+                   + 34900.952721145977266) * {y} + 38912.003286093271411) * {y}
+                  + 19685.429676859990727)
+            )
+          WHEN {y} < 38.4674 THEN
+            2.0 * {exp_tail} * (
+              (0.398942280401432677939946 - {inv_ysq} * (
+                (((((0.02307344176494017303 * {inv_ysq} + 0.21589853405795699) * {inv_ysq}
+                    + 0.1274011611602473639) * {inv_ysq} + 0.022235277870649807) * {inv_ysq}
+                   + 0.001421619193227893466) * {inv_ysq} + 2.9112874951168792e-5)
+                /
+                ((((({inv_ysq} + 1.28426009614491121) * {inv_ysq}
+                    + 0.468238212480865118) * {inv_ysq} + 0.0659881378689285515) * {inv_ysq}
+                   + 0.00378239633202758244) * {inv_ysq} + 7.29751555083966205e-5)
+              )) / {y}
+            )
+          ELSE 0.0
+        END"
+      )
+    },
+
+    # R6 finalizer invoked on garbage collection to ensure the underlying DuckDB
+    # connection is closed if the `PixelDB` instance was not explicitly `$close()`d.
     finalize = function() {
       if (!is.null(private$con) && DBI::dbIsValid(private$con)) {
         DBI::dbDisconnect(private$con, shutdown = TRUE)

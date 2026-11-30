@@ -547,8 +547,9 @@ for the lifetime of this connection. By default, the temporary table is
 named \code{proximity} and shadows a persisted table with the same name.
 
 By default, the method returns observed and expected join counts together
-with the \code{log2_ratio}. Z-scores and p-values are optional because they
-require DuckDB's stochastic extension.
+with the \code{log2_ratio}. Expected standard deviations, z-scores, and
+two-sided normal p-values can be included by setting
+\code{calc_z_score = TRUE}.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{PixelDB$compute_proximity_scores(
   components = NULL,
