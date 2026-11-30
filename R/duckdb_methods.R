@@ -1328,10 +1328,6 @@ PixelDB <- R6Class(
       use_min_marker <- !is.null(min_marker_count) && min_marker_count > 0L
       use_adata_x <- use_min_marker && !is.null(adata_x_columns)
       need_umi_columns <- use_min_marker && !use_adata_x
-      edgelist_select_sql <- paste(
-        c(group_columns, if (need_umi_columns) c("umi1", "umi2"), "marker_1", "marker_2"),
-        collapse = ", "
-      )
 
       sql_values <- function(values) {
         paste(DBI::dbQuoteString(private$con, unique(values)), collapse = ", ")
@@ -1341,22 +1337,46 @@ PixelDB <- R6Class(
       } else {
         glue::glue("component IN ({sql_values(components)})")
       }
-      marker_filter_expected <- if (is.null(markers)) {
+      marker_values <- if (is.null(markers)) NULL else sql_values(markers)
+      marker_filter_stats <- if (is.null(markers)) {
         "TRUE"
       } else {
-        marker_values <- sql_values(markers)
-        glue::glue(
-          "ma.marker IN ({marker_values}) ",
-          "AND mb.marker IN ({marker_values})"
-        )
+        glue::glue("m.marker IN ({marker_values})")
       }
       marker_filter_observed <- if (is.null(markers)) {
         "TRUE"
       } else {
-        marker_values <- sql_values(markers)
         glue::glue(
           "marker_1 IN ({marker_values}) ",
           "AND marker_2 IN ({marker_values})"
+        )
+      }
+
+      if (need_umi_columns) {
+        edgelist_select_sql <- paste(
+          c(group_columns, "umi1", "umi2", "marker_1", "marker_2"),
+          collapse = ", "
+        )
+        source_ctes_sql <- glue::glue(
+          "current_edgelist AS (
+            SELECT {edgelist_select_sql}
+            FROM edgelist
+            WHERE {component_filter}
+          ),
+          directed_counts AS (
+            SELECT {group_sql}, marker_1, marker_2, COUNT(*) AS cnt
+            FROM current_edgelist
+            GROUP BY {group_sql}, marker_1, marker_2
+          )"
+        )
+      } else {
+        source_ctes_sql <- glue::glue(
+          "directed_counts AS (
+            SELECT {group_sql}, marker_1, marker_2, COUNT(*) AS cnt
+            FROM edgelist
+            WHERE {component_filter}
+            GROUP BY {group_sql}, marker_1, marker_2
+          )"
         )
       }
 
@@ -1424,17 +1444,14 @@ PixelDB <- R6Class(
             )"
           )
         }
-        passing_marker_joins_sql <- glue::glue(
-          "JOIN passing_markers pma
-            ON {join_group_sql('ma', 'pma')}
-            AND ma.marker = pma.marker
-          JOIN passing_markers pmb
-            ON {join_group_sql('mb', 'pmb')}
-            AND mb.marker = pmb.marker"
+        passing_marker_semi_join_sql <- glue::glue(
+          "SEMI JOIN passing_markers pm
+            ON {join_group_sql('m', 'pm')}
+            AND m.marker = pm.marker"
         )
       } else {
         umi_count_ctes_sql <- ""
-        passing_marker_joins_sql <- ""
+        passing_marker_semi_join_sql <- ""
       }
 
       ordered_pair_moments <- function(side_1, side_2) {
@@ -1460,8 +1477,7 @@ PixelDB <- R6Class(
         "(ma.e2 * mb.e2 / cs.n_edge_pairs) - {mean_ab} * {mean_ba})"
       )
 
-      m1_m2_group_sql <- coalesced_pair_group_sql("m1", "m2")
-      m1_m2_join_sql <- join_group_sql("m1", "m2")
+      m_group_sql <- qualified_group_sql("m")
       ma_group_sql <- qualified_group_sql("ma")
       ma_mb_join_sql <- join_group_sql("ma", "mb")
       ma_cs_join_sql <- join_group_sql("ma", "cs")
@@ -1470,6 +1486,8 @@ PixelDB <- R6Class(
 
       if (calc_z_score) {
         min_std_sql <- sprintf("%.17g", as.double(min_std))
+        n_edge_pairs_sql <- ",
+            GREATEST(CAST(SUM(cnt) AS DOUBLE) * (SUM(cnt) - 1), 1) AS n_edge_pairs"
         expected_sd_sql <- glue::glue(
           ",
           SQRT(GREATEST(
@@ -1496,6 +1514,7 @@ PixelDB <- R6Class(
           ) AS join_count_p,"
         )
       } else {
+        n_edge_pairs_sql <- ""
         expected_sd_sql <- ""
         result_sd_sql <- ""
         z_score_sql <- ""
@@ -1504,40 +1523,39 @@ PixelDB <- R6Class(
       glue::glue(
         "
         WITH
-        current_edgelist AS (
-          SELECT {edgelist_select_sql}
-          FROM edgelist
-          WHERE {component_filter}
-        ),
+        {source_ctes_sql},
         component_stats AS (
           SELECT
             {group_sql},
-            CAST(COUNT(*) AS DOUBLE) AS n_edges,
-            GREATEST(CAST(COUNT(*) AS DOUBLE) * (COUNT(*) - 1), 1) AS n_edge_pairs
-          FROM current_edgelist
+            CAST(SUM(cnt) AS DOUBLE) AS n_edges{n_edge_pairs_sql}
+          FROM directed_counts
           GROUP BY {group_sql}
         ),
-        marker_1_counts AS (
-          SELECT {group_sql}, marker_1 AS marker, COUNT(*) AS e1
-          FROM current_edgelist
-          GROUP BY {group_sql}, marker_1
-        ),
-        marker_2_counts AS (
-          SELECT {group_sql}, marker_2 AS marker, COUNT(*) AS e2
-          FROM current_edgelist
-          GROUP BY {group_sql}, marker_2
-        ),
+        marker_edge_counts AS (
+          SELECT
+            {group_sql},
+            marker,
+            CAST(SUM(e1) AS DOUBLE) AS e1,
+            CAST(SUM(e2) AS DOUBLE) AS e2
+          FROM (
+            SELECT {group_sql}, marker_1 AS marker, cnt AS e1, 0 AS e2
+            FROM directed_counts
+            UNION ALL
+            SELECT {group_sql}, marker_2 AS marker, 0 AS e1, cnt AS e2
+            FROM directed_counts
+          )
+          GROUP BY {group_sql}, marker
+        ){umi_count_ctes_sql},
         marker_stats AS (
           SELECT
-            {m1_m2_group_sql},
-            COALESCE(m1.marker, m2.marker) AS marker,
-            CAST(COALESCE(m1.e1, 0) AS DOUBLE) AS e1,
-            CAST(COALESCE(m2.e2, 0) AS DOUBLE) AS e2
-          FROM marker_1_counts m1
-          FULL OUTER JOIN marker_2_counts m2
-            ON {m1_m2_join_sql}
-            AND m1.marker = m2.marker
-        ){umi_count_ctes_sql},
+            {m_group_sql},
+            m.marker,
+            m.e1,
+            m.e2
+          FROM marker_edge_counts m
+          {passing_marker_semi_join_sql}
+          WHERE {marker_filter_stats}
+        ),
         expected_agg AS (
           SELECT
             {ma_group_sql},
@@ -1554,16 +1572,14 @@ PixelDB <- R6Class(
             AND ma.marker <= mb.marker
           JOIN component_stats cs
             ON {ma_cs_join_sql}
-          {passing_marker_joins_sql}
-          WHERE {marker_filter_expected}
         ),
         observed_agg AS (
           SELECT
             {group_sql},
             LEAST(marker_1, marker_2) AS marker_1,
             GREATEST(marker_1, marker_2) AS marker_2,
-            COUNT(*) AS join_count
-          FROM current_edgelist
+            CAST(SUM(cnt) AS BIGINT) AS join_count
+          FROM directed_counts
           WHERE {marker_filter_observed}
           GROUP BY {group_sql}, LEAST(marker_1, marker_2), GREATEST(marker_1, marker_2)
         ),
