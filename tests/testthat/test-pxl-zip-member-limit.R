@@ -439,6 +439,30 @@ test_that("writing a pxl refuses an oversized metadata.json before writing it", 
   )
 })
 
+test_that("merging pxl metadata refuses an oversized metadata.json before writing it", {
+  pair <- make_pair(c("metadata.json" = OVERSIZED_MEMBER_BYTES))
+  other <- make_pair(c("metadata.json" = DECOY_MEMBER_BYTES))
+  out <- tempfile("pxl-out-")
+  dir.create(out)
+  fs_map <- tibble::tibble(
+    id_map = list(
+      tibble::tibble(current_id = "c1", original_id = "c1"),
+      tibble::tibble(current_id = "c2", original_id = "c2")
+    ),
+    sample = c(1L, 2L),
+    pxl_file = c(pair$input, other$input)
+  )
+  expect_oversized_member_refused(
+    pair$input, pair$decoy, pair$bomb,
+    function(path) {
+      fs_map$pxl_file[[1]] <- path
+      pixelatorR:::.write_json_meta_data(fs_map, pxl_folder = out)
+    },
+    "metadata.json",
+    TEST_MEMBER_LIMIT
+  )
+})
+
 test_that("writing a pxl refuses an oversized edgelist.parquet before writing it", {
   pair <- make_pair(c("edgelist.parquet" = OVERSIZED_MEMBER_BYTES))
   out <- tempfile("pxl-out-")
