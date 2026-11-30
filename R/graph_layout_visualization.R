@@ -157,10 +157,7 @@ Plot2DGraph <- function(
       } else {
         if (!marker %in% colnames(component_graph@counts)) {
           cli_alert_danger(
-            glue(
-              "'{marker}' is missing from node count matrix ",
-              "for component {cell_id}"
-            )
+            "{.val {marker}} is missing from node count matrix for component {.val {cell_id}}"
           )
           return(NULL)
         }
@@ -620,7 +617,11 @@ Plot3DGraph <- function(
 
   # Fetch component graph
   component_graph <- CellGraphs(pixel_assay)[[cell_id]]
-  if (is.null(component_graph)) abort(glue("Missing cellgraph for component '{cell_id}'"))
+  if (is.null(component_graph)) {
+    cli::cli_abort(
+      c("x" = "Missing cellgraph for component {.val {cell_id}}")
+    )
+  }
 
   # unpack values
   graph <- component_graph@cellgraph

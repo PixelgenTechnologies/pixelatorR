@@ -59,11 +59,7 @@
     failed_markers <- setdiff(rownames(counts_log), names(mu1))
 
     cli_alert_warning(
-      glue(
-        "Empirical background cound not be fit for ",
-        "{length(failed_markers)} proteins: ",
-        "{paste(failed_markers, collapse = ', ')}."
-      )
+      "Empirical background cound not be fit for {length(failed_markers)} proteins: {.val {failed_markers}}."
     )
     cli_alert_info(
       "Values returned will be log transformed without background correction."
