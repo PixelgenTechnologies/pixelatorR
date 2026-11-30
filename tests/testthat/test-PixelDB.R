@@ -60,18 +60,100 @@ test_that("PixelDB computes proximity scores in a temporary table", {
     name = "computed_proximity_z"
   )
   expect_true(all(c("join_count_expected_sd", "join_count_z", "join_count_p") %in% colnames(proximity_z)))
-  result_z <- proximity_z %>% collect()
+  result_z <- proximity_z %>%
+    collect() %>%
+    arrange(marker_1, marker_2)
   expect_true(all(is.finite(result_z$join_count_z)))
 
-  # Verify binomial SD formula sqrt(n * p * (1 - p)) for both homotypic and heterotypic pairs
-  n_edges <- db$components_edgelist("0a45497c6bfbfb22") %>% nrow()
-  p <- result_z$join_count_expected_mean / n_edges
-  expect_equal(result_z$join_count_expected_sd, sqrt(n_edges * p * (1 - p)))
+  # Verify analytical moments under the edge-level permutation null
+  edgelist <- db$components_edgelist("0a45497c6bfbfb22")
+  n_edges <- nrow(edgelist)
+  n_edge_pairs <- max(n_edges * (n_edges - 1), 1)
+  ordered_moments <- function(e1, e2) {
+    p <- e1 / n_edges
+    q <- e2 / n_edges
+    a <- e1 * (e1 - 1) / n_edge_pairs
+    b <- e2 * (e2 - 1) / n_edge_pairs
+    mn <- n_edges * p * q
+    vr <- mn + n_edge_pairs * a * b - mn^2
+    c(mean = mn, var = vr)
+  }
+  expected_stats <- lapply(seq_len(nrow(result_z)), function(i) {
+    m1 <- result_z$marker_1[i]
+    m2 <- result_z$marker_2[i]
+    e1_a <- sum(edgelist$marker_1 == m1)
+    e2_a <- sum(edgelist$marker_2 == m1)
+    e1_b <- sum(edgelist$marker_1 == m2)
+    e2_b <- sum(edgelist$marker_2 == m2)
+    ab <- ordered_moments(e1_a, e2_b)
+    ba <- ordered_moments(e1_b, e2_a)
+    if (m1 == m2) {
+      mn <- ab[["mean"]]
+      vr <- ab[["var"]]
+    } else {
+      mn <- ab[["mean"]] + ba[["mean"]]
+      cov_ab_ba <- n_edge_pairs * (e1_a * e1_b / n_edge_pairs) * (e2_a * e2_b / n_edge_pairs) -
+        ab[["mean"]] * ba[["mean"]]
+      vr <- ab[["var"]] + ba[["var"]] + 2 * cov_ab_ba
+    }
+    sd_val <- sqrt(max(vr, 0))
+    obs <- as.numeric(result_z$join_count[i])
+    z_val <- (obs - mn) / max(sd_val, 1.0)
+    p_val <- 2 * stats::pnorm(abs(z_val), lower.tail = FALSE)
+    c(mean = mn, sd = sd_val, z = z_val, p = p_val)
+  })
+  expected_mat <- do.call(rbind, expected_stats)
+  expect_equal(result_z$join_count_expected_mean, expected_mat[, "mean"])
+  expect_equal(result_z$join_count_expected_sd, expected_mat[, "sd"])
+  expect_equal(result_z$join_count_z, expected_mat[, "z"])
+  expect_equal(result_z$join_count_p, expected_mat[, "p"])
+
+  # Verify min_std denominator clamping without modifying join_count_expected_sd
+  result_min_std <- db$compute_proximity_scores(
+    components = "0a45497c6bfbfb22",
+    markers = c("B2M", "HLA-ABC"),
+    calc_z_score = TRUE,
+    min_std = 100.0,
+    name = "computed_proximity_min_std"
+  ) %>%
+    collect() %>%
+    arrange(marker_1, marker_2)
+  expect_equal(result_min_std$join_count_expected_sd, result_z$join_count_expected_sd)
+  expect_equal(
+    result_min_std$join_count_z,
+    (as.numeric(result_min_std$join_count) - result_min_std$join_count_expected_mean) /
+      pmax(result_min_std$join_count_expected_sd, 100.0)
+  )
 
   table_info <- db$info() %>%
     filter(name == "computed_proximity")
   expect_equal(nrow(table_info), 1)
   expect_true(table_info$temporary)
+
+  # Verify __adata__X path matches edgelist COUNT(DISTINCT umi) fallback
+  prox_adata_x <- db$compute_proximity_scores(
+    components = "0a45497c6bfbfb22",
+    calc_z_score = TRUE,
+    min_marker_count = 10L,
+    name = "computed_proximity_adata_x"
+  ) %>%
+    collect() %>%
+    arrange(marker_1, marker_2)
+
+  fallback_sql <- db$.__enclos_env__$private$build_proximity_query(
+    components = "0a45497c6bfbfb22",
+    markers = NULL,
+    calc_z_score = TRUE,
+    min_marker_count = 10L,
+    min_std = 1.0,
+    edgelist_columns = DBI::dbListFields(db$.__enclos_env__$private$con, "edgelist"),
+    adata_x_columns = NULL
+  )
+  prox_fallback <- DBI::dbGetQuery(db$.__enclos_env__$private$con, fallback_sql) %>%
+    as_tibble() %>%
+    arrange(marker_1, marker_2)
+
+  expect_equal(prox_adata_x, prox_fallback)
 })
 
 test_that("PixelDB methods work as expected", {
@@ -332,7 +414,8 @@ test_that("PixelDB methods fails with invalid input", {
   expect_error(db$compute_proximity_scores(name = c("one", "two")))
   expect_error(db$compute_proximity_scores(calc_z_score = "Invalid"))
   expect_error(db$compute_proximity_scores(min_marker_count = -1L))
-  expect_error(db$compute_proximity_scores(batch_size = 0L))
+  expect_error(db$compute_proximity_scores(min_std = 0))
+  expect_error(db$compute_proximity_scores(min_std = "Invalid"))
   expect_error(db$components_edgelist("Invalid"))
   expect_error(db$components_edgelist("3898b03349c6e28d", umi_data_type = "Invalid"))
   expect_error(db$components_edgelist("3898b03349c6e28d", include_all_columns = "Invalid"))

@@ -396,9 +396,12 @@ PixelDB <- R6Class(
     #' @description
     #' Compute analytical proximity scores directly from the edgelist
     #'
-    #' The calculation is performed entirely in DuckDB and does not require
-    #' loading \code{CellGraph} objects into memory. Since PXL files are opened
-    #' read-only, the result is materialized as a temporary table that exists
+    #' The expected join counts and their standard deviations are calculated
+    #' analytically under an edge-level permutation null model where \code{marker_1}
+    #' and \code{marker_2} labels are independently shuffled across the edges of
+    #' each component. The calculation is performed entirely in DuckDB and does not
+    #' require loading \code{CellGraph} objects into memory. Since PXL files are
+    #' opened read-only, the result is materialized as a temporary table that exists
     #' for the lifetime of this connection. By default, the temporary table is
     #' named \code{proximity} and shadows a persisted table with the same name.
     #'
@@ -417,9 +420,9 @@ PixelDB <- R6Class(
     #'   expansion. Defaults to \code{10L}. Set to \code{NULL} or \code{0L} to include all markers.
     #'   Note that all edges are retained for computing expected frequencies and observed join counts
     #'   to prevent bias.
-    #' @param batch_size An integer indicating the number of components to
-    #' process in each batch, or \code{NULL} to process all requested components
-    #' in a single query. Defaults to \code{100}.
+    #' @param min_std A non-negative numeric value specifying the minimum standard
+    #'   deviation used in the denominator when calculating \code{join_count_z}.
+    #'   Defaults to \code{1.0}.
     #' @param name Name of the temporary table in which to store the results.
     #'
     #' @examples
@@ -437,7 +440,7 @@ PixelDB <- R6Class(
       markers = NULL,
       calc_z_score = FALSE,
       min_marker_count = 10L,
-      batch_size = 100L,
+      min_std = 1.0,
       name = "proximity"
     ) {
       self$check_connection()
@@ -448,9 +451,9 @@ PixelDB <- R6Class(
       if (!is.null(min_marker_count) && min_marker_count < 0L) {
         cli::cli_abort(c("x" = "{.arg min_marker_count} must be a non-negative integer or NULL."))
       }
-      assert_single_value(batch_size, "int", allow_null = TRUE)
-      if (!is.null(batch_size) && batch_size < 1L) {
-        cli::cli_abort(c("x" = "{.arg batch_size} must be a positive integer."))
+      assert_single_value(min_std, "numeric")
+      if (!is.finite(min_std) || min_std <= 0) {
+        cli::cli_abort(c("x" = "{.arg min_std} must be a positive finite number."))
       }
       assert_single_value(name, "string")
 
@@ -466,8 +469,22 @@ PixelDB <- R6Class(
         )
       }
 
+      all_tables <- DBI::dbListTables(private$con)
       edgelist_columns <- DBI::dbListFields(private$con, "edgelist")
-      required_columns <- c("component", "umi1", "umi2", "marker_1", "marker_2")
+      use_min_marker <- !is.null(min_marker_count) && min_marker_count > 0L
+      adata_x_columns <- NULL
+      has_adata_x <- FALSE
+      if (use_min_marker && "__adata__X" %in% all_tables && !("sample" %in% edgelist_columns)) {
+        adata_x_columns <- DBI::dbListFields(private$con, "__adata__X")
+        has_adata_x <- "index" %in% adata_x_columns && length(adata_x_columns) > 1L
+      }
+      need_umi_columns <- use_min_marker && !has_adata_x
+      required_columns <- c(
+        "component",
+        if (need_umi_columns) c("umi1", "umi2"),
+        "marker_1",
+        "marker_2"
+      )
       missing_columns <- setdiff(required_columns, edgelist_columns)
       if (length(missing_columns) > 0) {
         cli::cli_abort(
@@ -477,80 +494,14 @@ PixelDB <- R6Class(
         )
       }
 
-      # If components is NULL and batching is enabled, resolve all component IDs
-      all_components <- components
-      if (!is.null(batch_size)) {
-        if (is.null(all_components)) {
-          all_tables <- DBI::dbListTables(private$con)
-          if ("__adata__obs" %in% all_tables) {
-            all_components <- DBI::dbGetQuery(
-              private$con,
-              "SELECT index AS component FROM __adata__obs"
-            )[["component"]]
-          } else {
-            all_components <- DBI::dbGetQuery(
-              private$con,
-              "SELECT DISTINCT component FROM edgelist"
-            )[["component"]]
-          }
-        }
-      }
-
-      # If batching is applicable (more components than batch_size)
-      if (!is.null(batch_size) && length(all_components) > batch_size) {
-        component_batches <- split(
-          all_components,
-          ceiling(seq_along(all_components) / batch_size)
-        )
-        n_batches <- length(component_batches)
-        table_name <- as.character(DBI::dbQuoteIdentifier(private$con, name))
-
-        pb <- cli_progress_bar(
-          "Computing proximity scores",
-          total = n_batches,
-          .auto_close = FALSE
-        )
-
-        for (b in seq_along(component_batches)) {
-          batch_comps <- component_batches[[b]]
-          batch_query <- private$build_proximity_query(
-            components = batch_comps,
-            markers = markers,
-            calc_z_score = calc_z_score,
-            min_marker_count = min_marker_count,
-            edgelist_columns = edgelist_columns
-          )
-
-          if (b == 1L) {
-            DBI::dbExecute(
-              private$con,
-              glue::glue(
-                "CREATE OR REPLACE TEMPORARY TABLE {table_name} AS ",
-                "{batch_query}"
-              )
-            )
-          } else {
-            DBI::dbExecute(
-              private$con,
-              glue::glue(
-                "INSERT INTO {table_name} ",
-                "{batch_query}"
-              )
-            )
-          }
-          cli_progress_update(id = pb)
-        }
-        cli_progress_done(id = pb)
-
-        return(tbl(private$con, name))
-      }
-
       analysis_query <- private$build_proximity_query(
         components = components,
         markers = markers,
         calc_z_score = calc_z_score,
         min_marker_count = min_marker_count,
-        edgelist_columns = edgelist_columns
+        min_std = min_std,
+        edgelist_columns = edgelist_columns,
+        adata_x_columns = if (has_adata_x) adata_x_columns else NULL
       )
 
       table_name <- as.character(DBI::dbQuoteIdentifier(private$con, name))
@@ -1344,7 +1295,15 @@ PixelDB <- R6Class(
       )
       paste(branches, collapse = " UNION ALL ")
     },
-    build_proximity_query = function(components, markers, calc_z_score, min_marker_count, edgelist_columns) {
+    build_proximity_query = function(
+      components,
+      markers,
+      calc_z_score,
+      min_marker_count,
+      min_std,
+      edgelist_columns,
+      adata_x_columns = NULL
+    ) {
       group_columns <- c(
         if ("sample" %in% edgelist_columns) "sample",
         "component"
@@ -1358,12 +1317,21 @@ PixelDB <- R6Class(
           collapse = " AND "
         )
       }
-      am_group_sql <- qualified_group_sql("am")
-      t1_group_sql <- qualified_group_sql("t1")
-      am_s1_join_sql <- join_group_sql("am", "s1")
-      am_s2_join_sql <- join_group_sql("am", "s2")
-      t1_t2_join_sql <- join_group_sql("t1", "t2")
-      t1_ge_join_sql <- join_group_sql("t1", "ge")
+      coalesced_pair_group_sql <- function(left, right) {
+        paste0(
+          "COALESCE(", left, ".", group_columns, ", ", right, ".", group_columns, ") AS ",
+          group_columns,
+          collapse = ", "
+        )
+      }
+
+      use_min_marker <- !is.null(min_marker_count) && min_marker_count > 0L
+      use_adata_x <- use_min_marker && !is.null(adata_x_columns)
+      need_umi_columns <- use_min_marker && !use_adata_x
+      edgelist_select_sql <- paste(
+        c(group_columns, if (need_umi_columns) c("umi1", "umi2"), "marker_1", "marker_2"),
+        collapse = ", "
+      )
 
       sql_values <- function(values) {
         paste(DBI::dbQuoteString(private$con, unique(values)), collapse = ", ")
@@ -1376,7 +1344,11 @@ PixelDB <- R6Class(
       marker_filter_expected <- if (is.null(markers)) {
         "TRUE"
       } else {
-        glue::glue("marker IN ({sql_values(markers)})")
+        marker_values <- sql_values(markers)
+        glue::glue(
+          "ma.marker IN ({marker_values}) ",
+          "AND mb.marker IN ({marker_values})"
+        )
       }
       marker_filter_observed <- if (is.null(markers)) {
         "TRUE"
@@ -1388,49 +1360,140 @@ PixelDB <- R6Class(
         )
       }
 
-      min_marker_filter_sql <- if (!is.null(min_marker_count) && min_marker_count > 0L) {
-        glue::glue(
-          "WHERE (t1.marker_1_count + t1.marker_2_count) >= {min_marker_count} ",
-          "AND (t2.marker_1_count + t2.marker_2_count) >= {min_marker_count}"
+      if (use_min_marker) {
+        if (use_adata_x) {
+          adata_x_filter <- if (is.null(components)) {
+            "TRUE"
+          } else {
+            glue::glue("\"index\" IN ({sql_values(components)})")
+          }
+          adata_marker_cols <- setdiff(adata_x_columns, "index")
+          if (!is.null(markers)) {
+            adata_marker_cols <- intersect(adata_marker_cols, markers)
+          }
+          if (length(adata_marker_cols) == 0L) {
+            umi_count_ctes_sql <- ",
+            passing_markers AS (
+              SELECT CAST(NULL AS VARCHAR) AS component, CAST(NULL AS VARCHAR) AS marker
+              WHERE FALSE
+            )"
+          } else {
+            quoted_marker_cols <- paste(
+              DBI::dbQuoteIdentifier(private$con, adata_marker_cols),
+              collapse = ", "
+            )
+            umi_count_ctes_sql <- glue::glue(
+              ",
+              passing_markers AS (
+                SELECT \"index\" AS component, marker
+                FROM (
+                  UNPIVOT (
+                    SELECT \"index\", {quoted_marker_cols}
+                    FROM __adata__X
+                    WHERE {adata_x_filter}
+                  )
+                  ON {quoted_marker_cols}
+                  INTO NAME marker VALUE umi_count
+                )
+                WHERE umi_count >= {min_marker_count}
+              )"
+            )
+          }
+        } else {
+          umi_count_ctes_sql <- glue::glue(
+            ",
+            umi_1_counts AS (
+              SELECT {group_sql}, marker_1 AS marker, COUNT(DISTINCT umi1) AS n1
+              FROM current_edgelist
+              GROUP BY {group_sql}, marker_1
+            ),
+            umi_2_counts AS (
+              SELECT {group_sql}, marker_2 AS marker, COUNT(DISTINCT umi2) AS n2
+              FROM current_edgelist
+              GROUP BY {group_sql}, marker_2
+            ),
+            passing_markers AS (
+              SELECT
+                {coalesced_pair_group_sql('u1', 'u2')},
+                COALESCE(u1.marker, u2.marker) AS marker
+              FROM umi_1_counts u1
+              FULL OUTER JOIN umi_2_counts u2
+                ON {join_group_sql('u1', 'u2')}
+                AND u1.marker = u2.marker
+              WHERE (COALESCE(u1.n1, 0) + COALESCE(u2.n2, 0)) >= {min_marker_count}
+            )"
+          )
+        }
+        passing_marker_joins_sql <- glue::glue(
+          "JOIN passing_markers pma
+            ON {join_group_sql('ma', 'pma')}
+            AND ma.marker = pma.marker
+          JOIN passing_markers pmb
+            ON {join_group_sql('mb', 'pmb')}
+            AND mb.marker = pmb.marker"
         )
       } else {
-        ""
+        umi_count_ctes_sql <- ""
+        passing_marker_joins_sql <- ""
       }
 
-      coalesced_group_sql <- paste0(
-        "exp.", group_columns, " AS ",
-        group_columns,
-        collapse = ", "
+      ordered_pair_moments <- function(side_1, side_2) {
+        p <- glue::glue("({side_1}.e1 / cs.n_edges)")
+        q <- glue::glue("({side_2}.e2 / cs.n_edges)")
+        a <- glue::glue("({side_1}.e1 * ({side_1}.e1 - 1) / cs.n_edge_pairs)")
+        b <- glue::glue("({side_2}.e2 * ({side_2}.e2 - 1) / cs.n_edge_pairs)")
+        mean_expr <- glue::glue("(cs.n_edges * {p} * {q})")
+        var_expr <- glue::glue(
+          "(cs.n_edges * {p} * {q} + cs.n_edge_pairs * {a} * {b} - {mean_expr} * {mean_expr})"
+        )
+        list(mean = mean_expr, var = var_expr)
+      }
+
+      moments_ab <- ordered_pair_moments("ma", "mb")
+      moments_ba <- ordered_pair_moments("mb", "ma")
+      mean_ab <- moments_ab$mean
+      var_ab <- moments_ab$var
+      mean_ba <- moments_ba$mean
+      var_ba <- moments_ba$var
+      cov_ab_ba <- glue::glue(
+        "(cs.n_edge_pairs * (ma.e1 * mb.e1 / cs.n_edge_pairs) * ",
+        "(ma.e2 * mb.e2 / cs.n_edge_pairs) - {mean_ab} * {mean_ba})"
       )
+
+      m1_m2_group_sql <- coalesced_pair_group_sql("m1", "m2")
+      m1_m2_join_sql <- join_group_sql("m1", "m2")
+      ma_group_sql <- qualified_group_sql("ma")
+      ma_mb_join_sql <- join_group_sql("ma", "mb")
+      ma_cs_join_sql <- join_group_sql("ma", "cs")
+      exp_group_sql <- paste0("exp.", group_columns, " AS ", group_columns, collapse = ", ")
       final_join_sql <- join_group_sql("exp", "obs")
+
       if (calc_z_score) {
-        expected_sd_sql <- paste(
-          ",",
-          "CASE",
-          "  WHEN t1.marker = t2.marker THEN",
-          "    SQRT(t1.f_umi1 * t2.f_umi2 * (1.0 - (t1.f_umi1 * t2.f_umi2)) * ge.n_edges)",
-          "  ELSE",
-          "    SQRT(",
-          "      (t1.f_umi1 * t2.f_umi2 + t2.f_umi1 * t1.f_umi2) *",
-          "      (1.0 - (t1.f_umi1 * t2.f_umi2 + t2.f_umi1 * t1.f_umi2)) * ge.n_edges",
-          "    )",
-          "END AS join_count_expected_sd"
+        min_std_sql <- sprintf("%.17g", as.double(min_std))
+        expected_sd_sql <- glue::glue(
+          ",
+          SQRT(GREATEST(
+            CASE WHEN ma.marker = mb.marker
+              THEN {var_ab}
+              ELSE {var_ab} + {var_ba} + 2 * {cov_ab_ba}
+            END,
+            0.0
+          )) AS join_count_expected_sd"
         )
-        result_sd_sql <- paste(
-          ",",
-          "GREATEST(COALESCE(exp.join_count_expected_sd, 0), 1e-6)",
-          "AS join_count_expected_sd"
-        )
-        z_score_sql <- paste(
-          "(join_count - join_count_expected_mean) / join_count_expected_sd",
-          "AS join_count_z,",
-          "2 * (",
-          "  1 - dist_normal_cdf(",
-          "    0.0,",
-          "    join_count_expected_sd,",
-          "    ABS(join_count - join_count_expected_mean)",
-          "  )",
-          ") AS join_count_p,"
+        result_sd_sql <- ", exp.join_count_expected_sd"
+        z_score_sql <- glue::glue(
+          "(join_count - join_count_expected_mean) / ",
+          "GREATEST(join_count_expected_sd, {min_std_sql}) AS join_count_z,
+          2 * (
+            1 - dist_normal_cdf(
+              0.0,
+              1.0,
+              ABS(
+                (join_count - join_count_expected_mean) /
+                GREATEST(join_count_expected_sd, {min_std_sql})
+              )
+            )
+          ) AS join_count_p,"
         )
       } else {
         expected_sd_sql <- ""
@@ -1442,103 +1505,81 @@ PixelDB <- R6Class(
         "
         WITH
         current_edgelist AS (
-          SELECT {group_sql}, umi1, umi2, marker_1, marker_2
+          SELECT {edgelist_select_sql}
           FROM edgelist
           WHERE {component_filter}
         ),
-        group_edges AS (
-          SELECT {group_sql}, COUNT(*) AS n_edges
+        component_stats AS (
+          SELECT
+            {group_sql},
+            CAST(COUNT(*) AS DOUBLE) AS n_edges,
+            GREATEST(CAST(COUNT(*) AS DOUBLE) * (COUNT(*) - 1), 1) AS n_edge_pairs
           FROM current_edgelist
           GROUP BY {group_sql}
         ),
-        unique_m1 AS (
-          SELECT DISTINCT {group_sql}, umi1, marker_1 FROM current_edgelist
-        ),
-        stats_m1 AS (
-          SELECT
-            {group_sql},
-            marker_1 AS marker,
-            COUNT(*) AS marker_1_count,
-            COUNT(*) * 1.0 /
-              SUM(COUNT(*)) OVER (PARTITION BY {group_sql}) AS f_umi1
-          FROM unique_m1
+        marker_1_counts AS (
+          SELECT {group_sql}, marker_1 AS marker, COUNT(*) AS e1
+          FROM current_edgelist
           GROUP BY {group_sql}, marker_1
         ),
-        unique_m2 AS (
-          SELECT DISTINCT {group_sql}, umi2, marker_2 FROM current_edgelist
-        ),
-        stats_m2 AS (
-          SELECT
-            {group_sql},
-            marker_2 AS marker,
-            COUNT(*) AS marker_2_count,
-            COUNT(*) * 1.0 /
-              SUM(COUNT(*)) OVER (PARTITION BY {group_sql}) AS f_umi2
-          FROM unique_m2
+        marker_2_counts AS (
+          SELECT {group_sql}, marker_2 AS marker, COUNT(*) AS e2
+          FROM current_edgelist
           GROUP BY {group_sql}, marker_2
         ),
-        all_markers AS (
-          SELECT {group_sql}, marker FROM stats_m1 WHERE {marker_filter_expected}
-          UNION
-          SELECT {group_sql}, marker FROM stats_m2 WHERE {marker_filter_expected}
-        ),
-        combined_stats AS (
+        marker_stats AS (
           SELECT
-            {am_group_sql},
-            am.marker,
-            COALESCE(s1.f_umi1, 0.0) AS f_umi1,
-            COALESCE(s2.f_umi2, 0.0) AS f_umi2,
-            COALESCE(s1.marker_1_count, 0) AS marker_1_count,
-            COALESCE(s2.marker_2_count, 0) AS marker_2_count
-          FROM all_markers am
-          LEFT JOIN stats_m1 s1
-            ON {am_s1_join_sql}
-            AND am.marker = s1.marker
-          LEFT JOIN stats_m2 s2
-            ON {am_s2_join_sql}
-            AND am.marker = s2.marker
+            {m1_m2_group_sql},
+            COALESCE(m1.marker, m2.marker) AS marker,
+            CAST(COALESCE(m1.e1, 0) AS DOUBLE) AS e1,
+            CAST(COALESCE(m2.e2, 0) AS DOUBLE) AS e2
+          FROM marker_1_counts m1
+          FULL OUTER JOIN marker_2_counts m2
+            ON {m1_m2_join_sql}
+            AND m1.marker = m2.marker
+        ){umi_count_ctes_sql},
+        expected_agg AS (
+          SELECT
+            {ma_group_sql},
+            ma.marker AS marker_1,
+            mb.marker AS marker_2,
+            CASE WHEN ma.marker = mb.marker
+              THEN {mean_ab}
+              ELSE {mean_ab} + {mean_ba}
+            END AS join_count_expected_mean
+            {expected_sd_sql}
+          FROM marker_stats ma
+          JOIN marker_stats mb
+            ON {ma_mb_join_sql}
+            AND ma.marker <= mb.marker
+          JOIN component_stats cs
+            ON {ma_cs_join_sql}
+          {passing_marker_joins_sql}
+          WHERE {marker_filter_expected}
         ),
         observed_agg AS (
           SELECT
             {group_sql},
-            LEAST(marker_1, marker_2) AS marker_A,
-            GREATEST(marker_1, marker_2) AS marker_B,
+            LEAST(marker_1, marker_2) AS marker_1,
+            GREATEST(marker_1, marker_2) AS marker_2,
             COUNT(*) AS join_count
           FROM current_edgelist
           WHERE {marker_filter_observed}
-          GROUP BY {group_sql}, marker_A, marker_B
-        ),
-        expected_agg AS (
-          SELECT
-            {t1_group_sql},
-            t1.marker AS marker_A,
-            t2.marker AS marker_B,
-            CASE
-              WHEN t1.marker = t2.marker THEN t1.f_umi1 * t2.f_umi2 * ge.n_edges
-              ELSE (t1.f_umi1 * t2.f_umi2 + t2.f_umi1 * t1.f_umi2) * ge.n_edges
-            END AS join_count_expected_mean
-            {expected_sd_sql}
-          FROM combined_stats t1
-          JOIN combined_stats t2
-            ON {t1_t2_join_sql}
-            AND t1.marker <= t2.marker
-          JOIN group_edges ge
-            ON {t1_ge_join_sql}
-          {min_marker_filter_sql}
+          GROUP BY {group_sql}, LEAST(marker_1, marker_2), GREATEST(marker_1, marker_2)
         ),
         results AS (
           SELECT
-            {coalesced_group_sql},
-            exp.marker_A AS marker_1,
-            exp.marker_B AS marker_2,
+            {exp_group_sql},
+            exp.marker_1,
+            exp.marker_2,
             COALESCE(obs.join_count, 0) AS join_count,
             exp.join_count_expected_mean
             {result_sd_sql}
           FROM expected_agg exp
           LEFT JOIN observed_agg obs
             ON {final_join_sql}
-            AND obs.marker_A = exp.marker_A
-            AND obs.marker_B = exp.marker_B
+            AND obs.marker_1 = exp.marker_1
+            AND obs.marker_2 = exp.marker_2
         )
         SELECT
           *,

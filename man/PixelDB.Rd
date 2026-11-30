@@ -537,9 +537,12 @@ prox |> head()
 \subsection{Method \code{compute_proximity_scores()}}{
 Compute analytical proximity scores directly from the edgelist
 
-The calculation is performed entirely in DuckDB and does not require
-loading \code{CellGraph} objects into memory. Since PXL files are opened
-read-only, the result is materialized as a temporary table that exists
+The expected join counts and their standard deviations are calculated
+analytically under an edge-level permutation null model where \code{marker_1}
+and \code{marker_2} labels are independently shuffled across the edges of
+each component. The calculation is performed entirely in DuckDB and does not
+require loading \code{CellGraph} objects into memory. Since PXL files are
+opened read-only, the result is materialized as a temporary table that exists
 for the lifetime of this connection. By default, the temporary table is
 named \code{proximity} and shadows a persisted table with the same name.
 
@@ -552,7 +555,7 @@ require DuckDB's stochastic extension.
   markers = NULL,
   calc_z_score = FALSE,
   min_marker_count = 10L,
-  batch_size = 100L,
+  min_std = 1,
   name = "proximity"
 )}\if{html}{\out{</div>}}
 }
@@ -575,9 +578,9 @@ expansion. Defaults to \code{10L}. Set to \code{NULL} or \code{0L} to include al
 Note that all edges are retained for computing expected frequencies and observed join counts
 to prevent bias.}
 
-\item{\code{batch_size}}{An integer indicating the number of components to
-process in each batch, or \code{NULL} to process all requested components
-in a single query. Defaults to \code{100}.}
+\item{\code{min_std}}{A non-negative numeric value specifying the minimum standard
+deviation used in the denominator when calculating \code{join_count_z}.
+Defaults to \code{1.0}.}
 
 \item{\code{name}}{Name of the temporary table in which to store the results.}
 }
