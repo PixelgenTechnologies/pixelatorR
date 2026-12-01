@@ -14,7 +14,7 @@ write_crafted_pxl <- function(path, ids, edge_order = NULL, layout_order = NULL)
     layout_order <- ids
   }
 
-  con <- DBI::dbConnect(duckdb::duckdb(shared_home = FALSE), path)
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = path)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
   DBI::dbExecute(con, "
