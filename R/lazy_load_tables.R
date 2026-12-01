@@ -98,13 +98,24 @@ lazy_load_table.default <- function(
     )
   }
 
+  # The stored paths may come from a shared object, so only existing local
+  # files are attached, using their absolute path so that DuckDB cannot
+  # interpret them as a remote location
+  pxl_files <- .resolve_local_pxl_files(fs_map$pxl_file, call = call)
+
   # Create an in-memory federated database to create a view of the combined tables
   con_federated <- DBI::dbConnect(duckdb::duckdb(bigint = "integer64"), ":memory:")
 
   # Attach the source databases
   for (i in seq_len(nrow(fs_map))) {
     # Attach each PXL file database
-    DBI::dbExecute(con_federated, glue::glue("ATTACH '{fs_map$pxl_file[i]}' AS db{i} (TYPE duckdb, READ_ONLY)"))
+    DBI::dbExecute(
+      con_federated,
+      glue::glue_sql(
+        "ATTACH {pxl_files[i]} AS {`paste0('db', i)`} (TYPE duckdb, READ_ONLY)",
+        .con = con_federated
+      )
+    )
     # Copy the ID map to the federated database
     copy_to(con_federated, fs_map$id_map[[i]] |> rename(component = original_id), glue::glue("id_map{i}"))
     # If proteins_keep is provided, filter the data to include only those proteins
@@ -171,4 +182,35 @@ lazy_load_table.default <- function(
   }
 
   return(lazy_table)
+}
+
+#' Resolve PXL file paths to existing local files
+#'
+#' @param pxl_files A character vector of PXL file paths.
+#' @param call The calling environment.
+#'
+#' @return A character vector with the absolute paths of \code{pxl_files}.
+#'
+#' @noRd
+#'
+.resolve_local_pxl_files <- function(
+  pxl_files,
+  call = caller_env()
+) {
+  pxl_files <- as.character(pxl_files)
+  is_local_file <- !is.na(pxl_files) & nzchar(pxl_files)
+  is_local_file[is_local_file] <- utils::file_test("-f", pxl_files[is_local_file])
+  if (!all(is_local_file)) {
+    invalid_files <- pxl_files[!is_local_file]
+    cli::cli_abort(
+      c(
+        "i" = "All PXL files must be existing local files.",
+        "x" = "The following PXL file(s) could not be found: ",
+        "x" = "{.file {invalid_files}}",
+        "i" = "Use {.fn RestorePaths} to update the PXL file paths."
+      ),
+      call = call
+    )
+  }
+  normalizePath(pxl_files, mustWork = TRUE)
 }

@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by `(marker_1, marker_2)` in C locale with `marker_1` and `marker_2` placed
   first.
 
+### Fixed
+
+- Lazy loading of edgelists and proximity scores (`Edgelists()`,
+  `ProximityScores(lazy = TRUE)`, `lazy_load_table()`) now passes PXL file paths
+  to DuckDB `ATTACH` as quoted SQL string literals and only attaches existing
+  local files. Previously, a PXL path stored in a shared object could rewrite
+  the `ATTACH` statement. Component names and parquet paths used in `PixelDB`,
+  `fetch_node_neighborhoods()`, `downsample_to_parquet()` and `lcc_sizes()` SQL
+  queries are now quoted as well.
+
 ## [0.27.0] - 2026-11-26
 
 ### Added

@@ -1353,7 +1353,7 @@ downsample_to_parquet <- function(
   # Iterate over selected fractions
   for (i in seq_along(fracs)) {
     p <- fracs[i]
-    pq_path <- pq_paths[i]
+    pq_path <- DBI::dbQuoteString(db$.__enclos_env__$private$con, pq_paths[i])
     DBI::dbExecute(
       db$.__enclos_env__$private$con,
       glue::glue(
@@ -1375,7 +1375,7 @@ downsample_to_parquet <- function(
         ) q01
         WHERE (keep)
       )
-      TO '{pq_path}' (FORMAT PARQUET);
+      TO {pq_path} (FORMAT PARQUET);
       "
       )
     )
@@ -1448,7 +1448,10 @@ lcc_sizes <- function(
 
     # Create table from the current parquet file
     pq_path <- df$pq_files[i]
-    DBI::dbExecute(con, glue::glue("CREATE OR REPLACE TABLE el AS SELECT * FROM '{pq_path}'"))
+    DBI::dbExecute(
+      con,
+      glue::glue_sql("CREATE OR REPLACE TABLE el AS SELECT * FROM read_parquet({pq_path})", .con = con)
+    )
 
     # Create a node table from unique UMIs
     DBI::dbExecute(
