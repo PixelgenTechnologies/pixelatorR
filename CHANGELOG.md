@@ -35,6 +35,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by `(marker_1, marker_2)` in C locale with `marker_1` and `marker_2` placed
   first.
 
+### Fixed
+
+- Reading MPX PXL files (`LoadCellGraphs()`, `ReadMPX_arrow_edgelist()`,
+  `ReadMPX_item()`, `ReadMPX_counts()`, `ReadMPX_metadata()`,
+  `ReadMPX_layouts()` and `WriteMPX_pxl_file()`) no longer extracts archive
+  members without a size bound into the shared session temporary directory.
+  Members are extracted from a single open of the PXL file into a new temporary
+  directory, and a read is refused before anything is written when the members
+  are larger than `options(pixelatorR.max_uncompressed_bytes)` (default 4 GiB)
+  or a member larger than 1 MiB is compressed more than
+  `options(pixelatorR.max_compression_ratio)` times (default 100).
+
 ## [0.27.0] - 2026-11-26
 
 ### Added
