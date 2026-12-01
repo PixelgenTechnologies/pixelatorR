@@ -254,7 +254,7 @@ PixelDB <- R6Class(
       }
       DBI::dbGetQuery(
         private$con,
-        glue("SELECT * FROM {name}")
+        paste("SELECT * FROM", DBI::dbQuoteIdentifier(private$con, name))
       )
     },
     #' @description
@@ -277,29 +277,52 @@ PixelDB <- R6Class(
     fetch_table_subset = function(name, columns_filter) {
       self$check_connection()
       assert_single_value(name, "string")
-      assert_class(columns_filter, "list")
-      if (is.null(names(columns_filter))) {
+      if (!name %in% self$names()) {
         cli::cli_abort(
-          c("x" = "{.arg columns_filter} must be a named {.cls list}")
+          c(
+            "i" = "{.arg name} should be one of {.val {self$names()}}",
+            "x" = "You have attempted to fetch {.val {name}} which is not available"
+          )
         )
       }
-      for (nm in names(columns_filter)) {
-        if (!is.character(columns_filter[[nm]])) {
+      assert_class(columns_filter, "list")
+      filter_names <- names(columns_filter)
+      if (length(columns_filter) == 0L || is.null(filter_names) || any(!nzchar(filter_names))) {
+        cli::cli_abort(
+          c("x" = "{.arg columns_filter} must be a non-empty named {.cls list}")
+        )
+      }
+      table_id <- DBI::dbQuoteIdentifier(private$con, name)
+      valid_cols <- names(DBI::dbGetQuery(private$con, paste("SELECT * FROM", table_id, "LIMIT 0")))
+      bad_cols <- setdiff(filter_names, valid_cols)
+      if (length(bad_cols) > 0L) {
+        cli::cli_abort(
+          c(
+            "i" = "Filter columns must exist in {.val {name}} ({.val {valid_cols}})",
+            "x" = "{cli::qty(bad_cols)}Column{?s} not found in {.val {name}}: {.val {bad_cols}}"
+          )
+        )
+      }
+      for (nm in filter_names) {
+        x <- columns_filter[[nm]]
+        if (!is.character(x) || length(x) == 0L) {
           cli::cli_abort(
             c(
-              "i" = "Elements in {.arg columns_filter} must be {.cls character}",
-              "x" = "Element {.val {nm}} in {.arg columns_filter} is {.cls {class(columns_filter[[nm]])}}"
+              "i" = "Elements in {.arg columns_filter} must be non-empty {.cls character} vectors",
+              "x" = "Element {.val {nm}} in {.arg columns_filter} is {.cls {class(x)}} of length {length(x)}"
             )
           )
         }
       }
 
-      column_filter_collapsed <- sapply(names(columns_filter), function(nm) {
+      column_filter_collapsed <- vapply(filter_names, function(nm) {
         x <- columns_filter[[nm]]
-        glue("{nm} IN ({glue_sql('{x*}', .con = private$con)})")
-      }) |>
+        col_id <- DBI::dbQuoteIdentifier(private$con, nm)
+        vals_sql <- glue_sql("{x*}", .con = private$con)
+        paste0(col_id, " IN (", vals_sql, ")")
+      }, character(1)) |>
         paste(collapse = " AND ")
-      sql_query <- glue("SELECT * FROM {name} WHERE {column_filter_collapsed}")
+      sql_query <- paste0("SELECT * FROM ", table_id, " WHERE ", column_filter_collapsed)
       DBI::dbGetQuery(private$con, sql_query)
     },
     #' @description

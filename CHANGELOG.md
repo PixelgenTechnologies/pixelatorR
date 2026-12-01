@@ -42,8 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PixelDB$components_marker_counts()` and `PixelDB$components_cell_graph()`
   (used by `ReadPNA_layouts()` and `LoadCellGraphs()`), instead of being pasted
   into the SQL text. A component ID containing quotes could previously run
-  arbitrary SQL. The PXL file path used to attach files for lazy tables is now
-  quoted as well.
+  arbitrary SQL.
+- Federated lazy table loading (`lazy_load_table()`) now quotes attached PXL
+  file paths with `DBI::dbQuoteString()` and table/column/view identifiers with
+  `DBI::dbQuoteIdentifier()`, and `PixelDB$fetch_table_subset()` validates and
+  quotes table and filter column identifiers.
 
 ## [0.27.0] - 2026-11-26
 

@@ -143,7 +143,8 @@ expect_query_is_data_only <- function(out, expr) {
 }
 
 test_that("fetch_node_neighborhoods does not run SQL stored in a component id", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   payload <- paste0(
@@ -165,7 +166,8 @@ test_that("fetch_node_neighborhoods does not run SQL stored in a component id", 
 })
 
 test_that("fetch_node_neighborhoods does not read local files through a component id", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   secret <- tempfile(fileext = ".txt")
   writeLines("READ_SENTINEL_91", secret)
   on.exit(unlink(secret), add = TRUE)
@@ -185,7 +187,8 @@ test_that("fetch_node_neighborhoods does not read local files through a componen
 })
 
 test_that("ReadPNA_layouts does not run SQL stored in a component id", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   # Stored after cellB, one row each, so the sorted-table branch is used.
@@ -202,7 +205,8 @@ test_that("ReadPNA_layouts does not run SQL stored in a component id", {
 })
 
 test_that("ReadPNA_layouts does not run SQL from a component id when row ranges overlap", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   payload <- paste0(
@@ -222,7 +226,8 @@ test_that("ReadPNA_layouts does not run SQL from a component id when row ranges 
 })
 
 test_that("LoadCellGraphs does not run SQL stored in a component id", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   payload <- paste0(
@@ -239,7 +244,8 @@ test_that("LoadCellGraphs does not run SQL stored in a component id", {
 })
 
 test_that("LoadCellGraphs does not run SQL from a component id when edges are interleaved", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   payload <- paste0(
@@ -260,7 +266,8 @@ test_that("LoadCellGraphs does not run SQL from a component id when edges are in
 })
 
 test_that("components_marker_counts does not run SQL stored in a component id", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   payload <- paste0(
@@ -278,7 +285,8 @@ test_that("components_marker_counts does not run SQL stored in a component id", 
 })
 
 test_that("components_marker_counts does not run SQL from a component id when edges are interleaved", {
-  options(pixelatorR.verbose = FALSE)
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)
   payload <- paste0(
@@ -297,4 +305,95 @@ test_that("components_marker_counts does not run SQL from a component id when ed
   on.exit(db$close(), add = TRUE)
 
   expect_query_is_data_only(out, db$components_marker_counts(NULL))
+})
+
+test_that("lazy_load_table quotes attached paths and table/column identifiers", {
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
+  out <- tempfile(fileext = ".txt")
+  on.exit(unlink(out), add = TRUE)
+
+  tmp_dir <- file.path(tempdir(), paste0("donor's_dir_", Sys.getpid()))
+  dir.create(tmp_dir, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
+  pxl <- file.path(tmp_dir, "sample'1.pxl")
+  write_crafted_pxl(pxl, c(benign_component, "cellC"))
+
+  # Add a column in proximity whose identifier contains SQL injection text and quotes,
+  # plus a column named "current_id" that would collide without table qualification.
+  tricky_col <- paste0("col\"1, 1 FROM db1.proximity; COPY (SELECT 'LAZY_COL') TO '", out, "' --")
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = pxl, read_only = FALSE)
+  tricky_col_id <- DBI::dbQuoteIdentifier(con, tricky_col)
+  DBI::dbExecute(con, paste("ALTER TABLE proximity ADD COLUMN", tricky_col_id, "INTEGER DEFAULT 7"))
+  DBI::dbExecute(con, "ALTER TABLE proximity ADD COLUMN current_id VARCHAR DEFAULT 'raw'")
+  DBI::dbDisconnect(con, shutdown = TRUE)
+
+  se <- ReadPNA_Seurat(pxl, verbose = FALSE)
+  res_union <- NULL
+  expect_query_is_data_only(out, {
+    res_union <- ProximityScores(se, lazy = TRUE) |> dplyr::collect()
+  })
+  expect_true(tricky_col %in% colnames(res_union))
+  expect_equal(res_union[[tricky_col]], c(7L, 7L))
+  expect_equal(res_union$current_id, c("raw", "raw"))
+  expect_setequal(res_union$component, c(benign_component, "cellC"))
+
+  res_split <- .lazy_load_table(FSMap(se), table_name = "proximity", union = FALSE)
+  df_split <- dplyr::collect(res_split[[1]])
+  expect_true(tricky_col %in% colnames(df_split))
+  expect_setequal(df_split$component, c(benign_component, "cellC"))
+})
+
+test_that("PixelDB$fetch_table_subset validates and quotes table and column identifiers", {
+  out <- tempfile(fileext = ".txt")
+  on.exit(unlink(out), add = TRUE)
+  pxl <- tempfile(fileext = ".pxl")
+  on.exit(unlink(pxl), add = TRUE)
+  write_crafted_pxl(pxl, benign_component)
+
+  special_table <- "custom \"table; 1"
+  special_col <- "marker \"name; 1"
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = pxl, read_only = FALSE)
+  tbl_id <- DBI::dbQuoteIdentifier(con, special_table)
+  col_id <- DBI::dbQuoteIdentifier(con, special_col)
+  DBI::dbExecute(con, paste("CREATE TABLE", tbl_id, "(component VARCHAR,", col_id, "VARCHAR)"))
+  DBI::dbExecute(
+    con,
+    paste("INSERT INTO", tbl_id, "VALUES (?, ?)"),
+    params = list(benign_component, "CD3")
+  )
+  DBI::dbDisconnect(con, shutdown = TRUE)
+
+  db <- PixelDB$new(pxl)
+  on.exit(db$close(), add = TRUE)
+
+  # Reject unknown / SQL-injected table names and column names without running injected SQL
+  injected_table <- paste0("proximity WHERE 1=1; COPY (SELECT 'TBL_INJ') TO '", out, "' --")
+  expect_error(
+    db$fetch_table_subset(injected_table, list(component = benign_component)),
+    "not available"
+  )
+  expect_false(file.exists(out))
+
+  injected_col <- paste0("component IN ('", benign_component, "'); COPY (SELECT 'COL_INJ') TO '", out, "' --")
+  filters_bad <- stats::setNames(list(benign_component), injected_col)
+  expect_error(
+    db$fetch_table_subset("proximity", filters_bad),
+    "not found"
+  )
+  expect_false(file.exists(out))
+
+  # Reject empty or unnamed filters
+  expect_error(db$fetch_table_subset("proximity", list()), "non-empty named")
+  expect_error(db$fetch_table_subset("proximity", list(component = character(0))), "non-empty")
+
+  # Valid table and column identifiers containing quotes/spaces/semicolons work via dbQuoteIdentifier()
+  full_special <- db$fetch_table(special_table)
+  expect_equal(nrow(full_special), 1L)
+  sub_special <- db$fetch_table_subset(
+    special_table,
+    stats::setNames(list("CD3"), special_col)
+  )
+  expect_equal(nrow(sub_special), 1L)
+  expect_equal(sub_special[[special_col]], "CD3")
 })
