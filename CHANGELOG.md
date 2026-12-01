@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by `(marker_1, marker_2)` in C locale with `marker_1` and `marker_2` placed
   first.
 
+### Fixed
+
+- Members of MPX PXL files (`edgelist.parquet`, `adata.h5ad`, `metadata.json`,
+  `polarization.parquet`, `colocalization.parquet` and layouts) are now
+  extracted with a bounded size. Extraction fails before writing more than 100
+  times the size of the PXL file, which prevents a small archive from filling
+  the disk. The ratio can be changed with
+  `options(pixelatorR.max_unzip_ratio = ...)`. Each `edgelist.parquet` is now
+  extracted to a unique temporary path.
+
 ## [0.27.0] - 2026-11-26
 
 ### Added

@@ -35,20 +35,18 @@ ReadMPX_counts <- function(
 
   # Unzip pxl file
   assert_file_ext(filename, ext = "pxl")
-  check <- tryCatch(utils::unzip(filename, files = "adata.h5ad", exdir = fs::path_temp()),
-    error = function(e) e,
-    warning = function(w) w
+  tmp_file <- fs::file_temp(ext = "h5ad")
+  check <- tryCatch(.extract_pxl_members(filename, "adata.h5ad", tmp_file),
+    error = function(e) e
   )
-  if (inherits(x = check, what = "simpleWarning")) {
+  if (inherits(x = check, what = "error")) {
     cli::cli_abort(
-      c("x" = "Failed to unzip 'adata.h5ad' data")
+      c("x" = "Failed to unzip 'adata.h5ad' data"),
+      parent = check
     )
   }
 
   # Read temporary file
-  adata_file <- file.path(fs::path_temp(), "adata.h5ad")
-  tmp_file <- fs::file_temp(ext = "h5ad")
-  fs::file_move(adata_file, tmp_file)
   hd5_object <- hdf5r::H5File$new(tmp_file, "r")
 
   # Extract contents
@@ -378,7 +376,7 @@ ReadMPX_item <- function(
           # Unzip item to temporary directory
           check <- try(
             {
-              utils::unzip(filename, files = item_name, exdir = exdir_temp)
+              .extract_pxl_members(filename, item_name, file.path(exdir_temp, item_name))
             },
             silent = TRUE
           )
@@ -473,13 +471,8 @@ ReadMPX_metadata <- function(
   assert_file_exists(filename)
   assert_file_ext(filename, ext = "pxl")
 
-  temp_dir <- fs::path_temp()
-  temp_file <- fs::path(temp_dir, "metadata.json")
-  utils::unzip(
-    zipfile = filename,
-    files = "metadata.json",
-    exdir = temp_dir
-  )
+  temp_file <- fs::file_temp(ext = "json")
+  .extract_pxl_members(filename, "metadata.json", temp_file)
 
   # Read meta data from JSON file
   meta_data <- jsonlite::read_json(temp_file, simplifyVector = TRUE) |>
@@ -668,7 +661,18 @@ ReadMPX_layouts <- function(
   }
   layout_files <- layout_files |>
     filter(component %in% cells)
-  utils::unzip(filename, files = layout_files$file, exdir = temp_layout_dir)
+  unsafe_paths <- grepl("(^|[/\\\\])\\.\\.([/\\\\]|$)", layout_files$file) |
+    grepl("^([/\\\\]|[A-Za-z]:)", layout_files$file)
+  if (any(unsafe_paths)) {
+    cli::cli_abort(
+      c("x" = "File {.file {filename}} contains layout files with unsafe paths.")
+    )
+  }
+  .extract_pxl_members(
+    filename,
+    layout_files$file,
+    file.path(temp_layout_dir, layout_files$file)
+  )
 
   # Load hive-styled parquet files
   coords <- arrow::open_dataset(temp_layout_dir)
@@ -737,4 +741,97 @@ ReadMPX_layouts <- function(
   }
 
   return(coords_layout_split)
+}
+
+
+#' Extract members from a PXL file with a bounded size
+#'
+#' The members are streamed from the archive and the total number of bytes
+#' written is capped at \code{max_ratio} times the size of the PXL file. The
+#' sizes declared in the archive listing are checked first, but the cap is
+#' enforced on the bytes actually decompressed, so an archive that misreports
+#' its sizes or changes after it was listed cannot write more than the cap.
+#'
+#' @param pxl_file Path to a PXL file
+#' @param members Names of the members to extract
+#' @param dest_files Paths to write the members to, one per member. Missing
+#' parent directories are created. All of them are removed if the
+#' extraction fails.
+#' @param max_ratio Maximum allowed ratio between the total uncompressed
+#' size of \code{members} and the size of the PXL file. Defaults to the
+#' \code{pixelatorR.max_unzip_ratio} option, or 100 if it is not set.
+#' @param chunk_size Number of bytes to read at a time
+#'
+#' @return \code{dest_files} (invisibly)
+#'
+#' @noRd
+#'
+.extract_pxl_members <- function(
+  pxl_file,
+  members,
+  dest_files,
+  max_ratio = getOption("pixelatorR.max_unzip_ratio", 100),
+  chunk_size = 4 * 1024^2
+) {
+  stopifnot(length(members) == length(dest_files))
+
+  archive_size <- file.info(pxl_file)$size
+  if (is.na(archive_size)) {
+    cli::cli_abort(c("x" = "Failed to read the size of {.file {pxl_file}}"))
+  }
+  max_bytes <- max_ratio * archive_size
+
+  listing <- utils::unzip(pxl_file, list = TRUE)
+  missing_members <- setdiff(members, listing$Name)
+  if (length(missing_members) > 0) {
+    cli::cli_abort(
+      c("x" = "{.str {missing_members}} {?is/are} missing from {.file {pxl_file}}")
+    )
+  }
+  members_label <- if (length(members) == 1) members else paste(length(members), "members")
+  abort_too_large <- function() {
+    cli::cli_abort(
+      c(
+        "x" = paste0(
+          "Extracting {.val {members_label}} from {.file {pxl_file}} would write ",
+          "more than {max_ratio} times the size of the PXL file."
+        ),
+        "i" = "Set {.code options(pixelatorR.max_unzip_ratio = ...)} to raise this limit for trusted files."
+      )
+    )
+  }
+  if (sum(listing$Length[listing$Name %in% members]) > max_bytes) {
+    abort_too_large()
+  }
+
+  completed <- FALSE
+  on.exit(if (!completed) unlink(dest_files), add = TRUE)
+
+  bytes_written <- 0
+  for (i in seq_along(members)) {
+    fs::dir_create(dirname(dest_files[i]))
+    con_in <- unz(pxl_file, members[i], open = "rb")
+    con_out <- tryCatch(file(dest_files[i], open = "wb"), error = function(e) {
+      close(con_in)
+      stop(e)
+    })
+    tryCatch(
+      repeat {
+        chunk <- readBin(con_in, what = "raw", n = chunk_size)
+        if (length(chunk) == 0) break
+        bytes_written <- bytes_written + length(chunk)
+        if (bytes_written > max_bytes) {
+          abort_too_large()
+        }
+        writeBin(chunk, con_out)
+      },
+      finally = {
+        close(con_in)
+        close(con_out)
+      }
+    )
+  }
+  completed <- TRUE
+
+  invisible(dest_files)
 }
