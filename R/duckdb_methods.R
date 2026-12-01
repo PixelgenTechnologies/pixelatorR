@@ -721,18 +721,18 @@ PixelDB <- R6Class(
       lapply_func <- ifelse(verbose, pbapply::pblapply, lapply)
 
       layout_list <- lapply_func(seq_along(components), function(i) {
-        component <- components[[i]]
+        component <- DBI::dbQuoteString(private$con, components[[i]])
         where_sql <- if (!is.null(sub_idx) && !is.na(sub_idx$min_id[[i]])) {
           if (contiguous) {
             sprintf(" WHERE rowid BETWEEN %.0f AND %.0f", sub_idx$min_id[[i]], sub_idx$max_id[[i]])
           } else {
             sprintf(
-              " WHERE (rowid BETWEEN %.0f AND %.0f) AND component = '%s'",
+              " WHERE (rowid BETWEEN %.0f AND %.0f) AND component = %s",
               sub_idx$min_id[[i]], sub_idx$max_id[[i]], component
             )
           }
         } else {
-          glue::glue(" WHERE component IN ('{component}')")
+          glue::glue(" WHERE component IN ({component})")
         }
         DBI::dbGetQuery(private$con, paste0(base_select, where_sql)) |>
           as_tibble()
@@ -794,18 +794,18 @@ PixelDB <- R6Class(
       lapply_func <- ifelse(verbose, pbapply::pblapply, lapply)
 
       component_list <- lapply_func(seq_along(components), function(i) {
-        x <- components[[i]]
+        x <- DBI::dbQuoteString(private$con, components[[i]])
         where_sql <- if (!is.null(sub_idx) && !is.na(sub_idx$min_id[[i]])) {
           if (contiguous) {
             sprintf("WHERE rowid BETWEEN %.0f AND %.0f", sub_idx$min_id[[i]], sub_idx$max_id[[i]])
           } else {
             sprintf(
-              "WHERE (rowid BETWEEN %.0f AND %.0f) AND component = '%s'",
+              "WHERE (rowid BETWEEN %.0f AND %.0f) AND component = %s",
               sub_idx$min_id[[i]], sub_idx$max_id[[i]], x
             )
           }
         } else {
-          sprintf("WHERE component IN ('%s')", x)
+          sprintf("WHERE component IN (%s)", x)
         }
         sql_query <- paste0(
           "WITH src AS (SELECT umi1, umi2, marker_1, marker_2 FROM edgelist ", where_sql, ") ",
@@ -928,17 +928,18 @@ PixelDB <- R6Class(
 
       cg_list <- lapply(seq_along(components), function(i) {
         cell <- components[[i]]
+        cell_sql <- DBI::dbQuoteString(private$con, cell)
         el_where <- if (!is.null(sub_el) && !is.na(sub_el$min_id[[i]])) {
           if (el_contig) {
             sprintf("WHERE rowid BETWEEN %.0f AND %.0f", sub_el$min_id[[i]], sub_el$max_id[[i]])
           } else {
             sprintf(
-              "WHERE (rowid BETWEEN %.0f AND %.0f) AND component = '%s'",
-              sub_el$min_id[[i]], sub_el$max_id[[i]], cell
+              "WHERE (rowid BETWEEN %.0f AND %.0f) AND component = %s",
+              sub_el$min_id[[i]], sub_el$max_id[[i]], cell_sql
             )
           }
         } else {
-          sprintf("WHERE component = '%s'", cell)
+          sprintf("WHERE component = %s", cell_sql)
         }
 
         e <- DBI::dbGetQuery(
@@ -1011,12 +1012,12 @@ PixelDB <- R6Class(
               sprintf("WHERE rowid BETWEEN %.0f AND %.0f", sub_lay$min_id[[i]], sub_lay$max_id[[i]])
             } else {
               sprintf(
-                "WHERE (rowid BETWEEN %.0f AND %.0f) AND component = '%s'",
-                sub_lay$min_id[[i]], sub_lay$max_id[[i]], cell
+                "WHERE (rowid BETWEEN %.0f AND %.0f) AND component = %s",
+                sub_lay$min_id[[i]], sub_lay$max_id[[i]], cell_sql
               )
             }
           } else {
-            sprintf("WHERE component = '%s'", cell)
+            sprintf("WHERE component = %s", cell_sql)
           }
           lay_df <- DBI::dbGetQuery(
             private$con,
@@ -1108,7 +1109,7 @@ PixelDB <- R6Class(
         private$con,
         glue::glue(
           "COPY {table_name} ",
-          "TO '{parquet_file}' ",
+          "TO {DBI::dbQuoteString(private$con, parquet_file)} ",
           compression_sql
         )
       )

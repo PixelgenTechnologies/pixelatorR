@@ -95,7 +95,9 @@ fetch_node_neighborhoods <- function(
   k
 ) {
   # If nodes_per_component is NULL, use 'ALL' for the SQL LIMIT clause
-  limit_val <- if (is.null(nodes_per_component)) "ALL" else nodes_per_component
+  limit_val <- if (is.null(nodes_per_component)) "ALL" else as.integer(nodes_per_component)
+  component <- DBI::dbQuoteString(con, component)
+  k <- as.integer(k)
 
   node_nbs <- DBI::dbGetQuery(
     con,
@@ -105,7 +107,7 @@ fetch_node_neighborhoods <- function(
         comp_edges AS (
             SELECT umi1, umi2, marker_1, marker_2
             FROM combined_edgelist
-            WHERE component = '{component}'
+            WHERE component = {component}
         ),
         -- 2. Create the proteins view from the isolated edges
         proteins_cte AS (
