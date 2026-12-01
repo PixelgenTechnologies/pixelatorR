@@ -344,6 +344,51 @@ test_that("lazy_load_table quotes attached paths and table/column identifiers", 
   expect_setequal(df_split$component, c(benign_component, "cellC"))
 })
 
+test_that("lazy_load_table does not evaluate R expressions in marker names", {
+  old_opts <- options(pixelatorR.verbose = FALSE)
+  on.exit(options(old_opts), add = TRUE)
+  rce_out <- gsub("_", "-", tempfile(pattern = "rce-", fileext = ".txt"), fixed = TRUE)
+  on.exit(unlink(rce_out), add = TRUE)
+
+  pxl <- tempfile(fileext = ".pxl")
+  on.exit(unlink(pxl), add = TRUE)
+  write_crafted_pxl(pxl, c(benign_component, "cellC"))
+
+  # Craft a marker column in __adata__X (which populates rownames(se) -> proteins_keep)
+  # without underscores (so Seurat keeps the feature name verbatim) containing
+  # {writeLines(...)} braces that glue::glue() would evaluate as R code if SQL
+  # fragments were passed unbraced as glue template arguments.
+  rce_marker <- paste0(
+    "CD3-{writeLines('RCEMARKER', ", deparse(rce_out), ")}"
+  )
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = pxl, read_only = FALSE)
+  rce_marker_id <- DBI::dbQuoteIdentifier(con, rce_marker)
+  DBI::dbExecute(
+    con,
+    paste("ALTER TABLE __adata__X ADD COLUMN", rce_marker_id, "UINTEGER DEFAULT 1")
+  )
+  DBI::dbExecute(
+    con,
+    "INSERT INTO __adata__var VALUES (?, 2, 0.25, 2, 'no', 'no')",
+    params = list(rce_marker)
+  )
+  DBI::dbExecute(
+    con,
+    "INSERT INTO proximity VALUES (?, 'CD4', 1, 1, 0, 0, 1, ?)",
+    params = list(rce_marker, benign_component)
+  )
+  DBI::dbDisconnect(con, shutdown = TRUE)
+
+  se <- ReadPNA_Seurat(pxl, verbose = FALSE)
+  expect_true(rce_marker %in% rownames(se))
+
+  res <- NULL
+  expect_query_is_data_only(rce_out, {
+    res <- ProximityScores(se, lazy = TRUE) |> dplyr::collect()
+  })
+  expect_true(rce_marker %in% res$marker_1)
+})
+
 test_that("PixelDB$fetch_table_subset validates and quotes table and column identifiers", {
   out <- tempfile(fileext = ".txt")
   on.exit(unlink(out), add = TRUE)

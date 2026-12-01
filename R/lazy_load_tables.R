@@ -153,30 +153,29 @@ lazy_load_table.default <- function(
 
   if (!is.null(proteins_keep) && table_name == "proximity") {
     proteins_keep_formatted <- glue_sql("{proteins_keep*}", .con = con_federated)
-    select_proteins_sql <- glue::glue(
-      "WHERE marker_1 IN ({proteins_keep_formatted})\n",
-      "AND marker_2 IN ({proteins_keep_formatted})"
+    select_proteins_sql <- paste0(
+      "WHERE marker_1 IN (", proteins_keep_formatted, ")\n",
+      "AND marker_2 IN (", proteins_keep_formatted, ")"
     )
   } else {
     select_proteins_sql <- ""
   }
 
-  queries <-
-    glue::glue(
-      "{select_sql}",
-      "id_map{dbs}.current_id AS component\n",
-      "FROM db{dbs}.{table_id}\n",
-      # Update component IDs using the ID map
-      "JOIN id_map{dbs}\n",
-      "ON db{dbs}.{table_id}.component = id_map{dbs}.component\n",
-      select_proteins_sql
-    )
+  queries <- paste0(
+    select_sql,
+    "id_map", dbs, ".current_id AS component\n",
+    "FROM db", dbs, ".", table_id, "\n",
+    # Update component IDs using the ID map
+    "JOIN id_map", dbs, "\n",
+    "ON db", dbs, ".", table_id, ".component = id_map", dbs, ".component\n",
+    select_proteins_sql
+  )
 
   if (union) {
     union_sql <- paste(queries, collapse = "\nUNION ALL\n")
     view_name <- paste0("combined_", table_name)
     view_id <- DBI::dbQuoteIdentifier(con_federated, view_name)
-    create_view_sql <- glue::glue("CREATE OR REPLACE VIEW {view_id} AS {union_sql}")
+    create_view_sql <- paste0("CREATE OR REPLACE VIEW ", view_id, " AS ", union_sql)
     DBI::dbExecute(con_federated, create_view_sql)
     lazy_table <- tbl(con_federated, view_name)
     attr(lazy_table, "pxl_unique_keys") <- TRUE
