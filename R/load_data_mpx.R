@@ -35,20 +35,19 @@ ReadMPX_counts <- function(
 
   # Unzip pxl file
   assert_file_ext(filename, ext = "pxl")
-  check <- tryCatch(utils::unzip(filename, files = "adata.h5ad", exdir = fs::path_temp()),
-    error = function(e) e,
-    warning = function(w) w
+  extract_dir <- tryCatch(.pxl_extract_members(filename, "adata.h5ad"),
+    pixelatorR_pxl_missing_member = function(e) {
+      cli::cli_abort(
+        c("x" = "Failed to unzip 'adata.h5ad' data"),
+        parent = e
+      )
+    }
   )
-  if (inherits(x = check, what = "simpleWarning")) {
-    cli::cli_abort(
-      c("x" = "Failed to unzip 'adata.h5ad' data")
-    )
-  }
 
   # Read temporary file
-  adata_file <- file.path(fs::path_temp(), "adata.h5ad")
   tmp_file <- fs::file_temp(ext = "h5ad")
-  fs::file_move(adata_file, tmp_file)
+  fs::file_move(file.path(extract_dir, "adata.h5ad"), tmp_file)
+  .delete_temp_resource(extract_dir)
   hd5_object <- hdf5r::H5File$new(tmp_file, "r")
 
   # Extract contents
@@ -366,26 +365,15 @@ ReadMPX_item <- function(
         if (item == "edgelist") {
           outdata <- ReadMPX_arrow_edgelist(filename, verbose = FALSE) |> collect()
         } else {
-          # generate a file name for a new temporary directory.
-          # When running R CMD check on windows latest release, we
-          # do not have permissions to modify files in TEMPDIR.
-          # For this reason, we create a new directory with a unique
-          # name instead.
-          exdir_temp <- fs::file_temp() |> stringr::str_replace("file", "dir")
-
           item_name <- paste0(item, ".parquet")
 
-          # Unzip item to temporary directory
-          check <- try(
-            {
-              utils::unzip(filename, files = item_name, exdir = exdir_temp)
-            },
-            silent = TRUE
+          # Unzip item to a new temporary directory
+          exdir_temp <- tryCatch(
+            .pxl_extract_members(filename, item_name),
+            pixelatorR_pxl_missing_member = function(e) {
+              abort(glue("Failed to extract '{item_name}' from '{filename}'"), parent = e)
+            }
           )
-
-          if (inherits(check, "try-error")) {
-            abort(glue("Failed to extract '{item_name}' from '{filename}'"))
-          }
 
           # Read contents of parquet file
           outdata <- read_parquet(file.path(exdir_temp, item_name))
@@ -473,18 +461,14 @@ ReadMPX_metadata <- function(
   assert_file_exists(filename)
   assert_file_ext(filename, ext = "pxl")
 
-  temp_dir <- fs::path_temp()
+  temp_dir <- .pxl_extract_members(filename, "metadata.json")
   temp_file <- fs::path(temp_dir, "metadata.json")
-  utils::unzip(
-    zipfile = filename,
-    files = "metadata.json",
-    exdir = temp_dir
-  )
 
   # Read meta data from JSON file
   meta_data <- jsonlite::read_json(temp_file, simplifyVector = TRUE) |>
     as_tibble() |>
     select(-contains("file_format_version"))
+  .delete_temp_resource(temp_dir)
   if (nrow(meta_data) == 0) {
     cli::cli_abort(
       c("x" = "No metadata found in the PXL file")
@@ -655,10 +639,7 @@ ReadMPX_layouts <- function(
     )
   }
 
-  # Create temporary directory
-  temp_layout_dir <- .create_unique_temp_dir("temp_layouts")
-
-  # Unzip layout parquet files
+  # Unzip layout parquet files to a new temporary directory
   layout_files <- pxl_file_info$file[[which(pxl_file_info$file_type == "layouts.parquet")]]
   cells <- cells %||% layout_files$component
   if (!all(cells %in% layout_files$component)) {
@@ -668,7 +649,7 @@ ReadMPX_layouts <- function(
   }
   layout_files <- layout_files |>
     filter(component %in% cells)
-  utils::unzip(filename, files = layout_files$file, exdir = temp_layout_dir)
+  temp_layout_dir <- .pxl_extract_members(filename, layout_files$file)
 
   # Load hive-styled parquet files
   coords <- arrow::open_dataset(temp_layout_dir)

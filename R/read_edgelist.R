@@ -35,32 +35,27 @@ ReadMPX_arrow_edgelist <- function(
   assert_file_ext(pxl_file, ext = "pxl")
   assert_file_exists(pxl_file)
 
-  available_files <- utils::unzip(pxl_file, list = TRUE)$Name
-  if (!"edgelist.parquet" %in% available_files) {
-    cli::cli_abort(
-      c("x" = "{.str edgelist.parquet} is missing from {.file pxl_file}")
-    )
-  }
-
-  # Extract the edgelist parquet file
-  edge_list_dir <- fs::path_temp()
   if (!is.null(edge_list_file)) {
     # Validate path string
     assert_single_value(edge_list_file, type = "string")
     assert_file_ext(edge_list_file, ext = "parquet")
-  } else {
-    edge_list_file <- fs::path(edge_list_dir, "edgelist.parquet")
   }
 
   if (verbose && check_global_verbosity()) {
-    cli_alert_info("Extracting edgelist.parquet file to {.file {edge_list_file}}")
+    cli_alert_info("Extracting edgelist.parquet file from {.file {pxl_file}}")
   }
 
-  # Extract the edgelist.parquet file
-  utils::unzip(pxl_file, files = "edgelist.parquet", exdir = edge_list_dir)
+  # Extract the edgelist.parquet file to a new temporary directory
+  extracted_file <- fs::path(.pxl_extract_members(pxl_file, "edgelist.parquet"), "edgelist.parquet")
   if (!is.null(edge_list_file)) {
     # Move the file to the desired location if edge_list_file is provided
-    fs::file_move(fs::path(edge_list_dir, "edgelist.parquet"), edge_list_file)
+    fs::file_move(extracted_file, edge_list_file)
+  } else {
+    edge_list_file <- extracted_file
+  }
+
+  if (verbose && check_global_verbosity()) {
+    cli_alert_info("Extracted edgelist.parquet file to {.file {edge_list_file}}")
   }
 
   # Read the parquet file

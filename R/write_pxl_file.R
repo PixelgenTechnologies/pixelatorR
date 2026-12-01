@@ -484,17 +484,18 @@ WriteMPX_pxl_file <- function(
   pxl_folder
 ) {
   # If there is only one pixel file, we just copy the metadata.json file
+  extract_metadata <- function(f, dest) {
+    extract_dir <- .pxl_extract_members(f, "metadata.json")
+    fs::file_move(file.path(extract_dir, "metadata.json"), dest)
+    .delete_temp_resource(extract_dir)
+    dest
+  }
   if (nrow(fs_map) == 1) {
-    f <- fs_map$pxl_file
-    utils::unzip(f, exdir = pxl_folder, files = "metadata.json")
+    extract_metadata(fs_map$pxl_file, file.path(pxl_folder, "metadata.json"))
   } else {
     # Read json files from multiple pixel files and merge them into a single json file
     json_files <- sapply(seq_len(nrow(fs_map)), function(i) {
-      f <- fs_map$pxl_file[i]
-      utils::unzip(f, exdir = pxl_folder, files = "metadata.json")
-      sample_json <- file.path(pxl_folder, paste0("sample", i, ".json"))
-      fs::file_move(file.path(pxl_folder, "metadata.json"), sample_json)
-      return(sample_json)
+      extract_metadata(fs_map$pxl_file[i], file.path(pxl_folder, paste0("sample", i, ".json")))
     })
     merged_sample_json <- list(samples = lapply(json_files, function(f) {
       jsonlite::read_json(f)
@@ -588,9 +589,10 @@ WriteMPX_pxl_file <- function(
   sb <- cli_status("{symbol$arrow_right} Collecting edge lists from {nrow(fs_map)} files")
   parquet_files <- sapply(seq_len(nrow(fs_map)), function(i) {
     f <- fs_map$pxl_file[i]
-    utils::unzip(f, exdir = pxl_folder, files = "edgelist.parquet")
+    extract_dir <- .pxl_extract_members(f, "edgelist.parquet")
     sample_parquet <- file.path(pxl_folder, paste0("sample", i, ".parquet"))
-    fs::file_move(file.path(pxl_folder, "edgelist.parquet"), sample_parquet)
+    fs::file_move(file.path(extract_dir, "edgelist.parquet"), sample_parquet)
+    .delete_temp_resource(extract_dir)
     cli_status_update(
       id = sb,
       "{symbol$arrow_right} Extracting sample {i} edge list"
