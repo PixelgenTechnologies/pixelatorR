@@ -64,36 +64,10 @@ for (assay_version in c("v3", "v5")) {
       seur_obj_mpx_precomputed[["mpxCells"]]@cellgraphs[[1]]@cellgraph |> pull(name)
     )
     expect_lt(.row_names_info(layouts[[1]]), 0L)
+    expected_mpx_layout <- CellGraphs(seur_obj_mpx_subset)[[colnames(seur_obj_mpx_precomputed)[1]]]@layout[["pmds_3d"]]
     expect_equal(
-      layouts[[1]] |> head() |> tibble::as_tibble(),
-      structure(
-        list(
-          x = c(
-            -58.5281066499656,
-            -47.4873876672378,
-            -26.208082178209,
-            60.4958073447489,
-            -47.7818086804891,
-            -55.4854489842481
-          ),
-          y = c(
-            -4.41079380126333, -93.6673611597246,
-            -5.05638704235889,
-            1.8465975759391,
-            44.5521164154744, -30.8407062275168
-          ),
-          z = c(
-            -23.596714663682,
-            5.60845902338665,
-            36.2101781059961,
-            56.9861893594522,
-            1.57940672261431,
-            -0.384017528242823
-          )
-        ),
-        row.names = c(NA, -6L),
-        class = c("tbl_df", "tbl", "data.frame")
-      )
+      tibble::as_tibble(layouts[[1]]),
+      tibble::as_tibble(expected_mpx_layout)
     )
 
     lifecycle::expect_deprecated(

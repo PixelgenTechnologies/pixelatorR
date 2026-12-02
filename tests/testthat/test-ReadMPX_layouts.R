@@ -24,46 +24,24 @@ test_that("ReadMPX_layouts works as expected", {
   expect_equal(names(layouts), "pmds_3d")
   expect_equal(dim(layouts[[1]][[1]]), c(3507, 4))
   expect_equal(
-    layouts$pmds_3d[[1]] |> head(),
-    structure(
-      list(
-        name = c(
-          "CTAACGGCGAGAATCGTGAAGTGTA",
-          "TGTGGTATGTCGTTTAAGAATTAGT",
-          "TTTTGGTTAAGGCATAAATAGTGAG",
-          "CGGGCGTAGGATAGGTCTGGGTAGT",
-          "GGTAGGTCCACTCTTATAGGTTTGT",
-          "TATAAAGCAATAGTTGAAGGTATTT"
-        ),
-        x = c(
-          -36.9081349119502,
-          17.7141032144432, -17.1958361894217,
-          11.5713232744387,
-          -75.9335522318152,
-          82.3431503327363
-        ),
-        y = c(
-          -33.0424053966679,
-          -0.63606515583166,
-          -62.6655711057752, -3.26614274789496,
-          14.9023914761145,
-          7.63387064966907
-        ),
-        z = c(
-          10.865264588417, -34.610854988066,
-          -17.6882955492484,
-          68.6908927991003,
-          -24.7593144859087,
-          22.328929902093
-        )
-      ),
-      row.names = c(NA, -6L),
-      class = c(
-        "tbl_df",
-        "tbl", "data.frame"
-      )
+    head(layouts$pmds_3d[[1]]$name),
+    c(
+      "CTAACGGCGAGAATCGTGAAGTGTA",
+      "TGTGGTATGTCGTTTAAGAATTAGT",
+      "TTTTGGTTAAGGCATAAATAGTGAG",
+      "CGGGCGTAGGATAGGTCTGGGTAGT",
+      "GGTAGGTCCACTCTTATAGGTTTGT",
+      "TATAAAGCAATAGTTGAAGGTATTT"
     )
   )
+  comp_id <- names(layouts$pmds_3d)[1]
+  expected_cg <- CellGraphs(seur_obj_subset)[[comp_id]]
+  expected_layout <- tibble::as_tibble(expected_cg@layout$pmds_3d) |>
+    dplyr::mutate(
+      name = pixelatorR:::.strip_bipartite_node_suffix(expected_cg@nodes),
+      .before = 1
+    )
+  expect_equal(layouts$pmds_3d[[1]], expected_layout)
 })
 
 
