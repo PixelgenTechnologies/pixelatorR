@@ -416,7 +416,7 @@ test_that("PixelDB$fetch_table_subset validates and quotes table and column iden
   injected_table <- paste0("proximity WHERE 1=1; COPY (SELECT 'TBL_INJ') TO '", out, "' --")
   expect_error(
     db$fetch_table_subset(injected_table, list(component = benign_component)),
-    "not available"
+    "not\\s+available"
   )
   expect_false(file.exists(out))
 
@@ -424,12 +424,12 @@ test_that("PixelDB$fetch_table_subset validates and quotes table and column iden
   filters_bad <- stats::setNames(list(benign_component), injected_col)
   expect_error(
     db$fetch_table_subset("proximity", filters_bad),
-    "not found"
+    "not\\s+found"
   )
   expect_false(file.exists(out))
 
   # Reject empty or unnamed filters
-  expect_error(db$fetch_table_subset("proximity", list()), "non-empty named")
+  expect_error(db$fetch_table_subset("proximity", list()), "non-empty\\s+named")
   expect_error(db$fetch_table_subset("proximity", list(component = character(0))), "non-empty")
 
   # Valid table and column identifiers containing quotes/spaces/semicolons work via dbQuoteIdentifier()
