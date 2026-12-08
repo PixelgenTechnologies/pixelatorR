@@ -92,6 +92,7 @@
 #' @importFrom dplyr vars
 #' @importFrom dplyr where
 #' @importFrom ggplot2 aes
+#' @importFrom ggplot2 coord_cartesian
 #' @importFrom ggplot2 coord_fixed
 #' @importFrom ggplot2 coord_flip
 #' @importFrom ggplot2 element_blank
