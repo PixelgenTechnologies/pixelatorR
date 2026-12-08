@@ -879,16 +879,17 @@ DensityScatterPlot <- function(
 #' @noRd
 #'
 .addMarginalDensity <- function(gg, plot_data) {
+  panel_params <- ggplot_build(gg)$layout$panel_params[[1]]
+
   x_dens <- ggplot(plot_data, aes(x = marker1)) +
     geom_density(fill = "grey70", color = NA) +
     theme_void() +
-    scale_x_continuous(limits = range(plot_data$marker1))
+    scale_x_continuous(limits = panel_params$x.range, expand = c(0, 0))
 
-  y_dens <- ggplot(plot_data, aes(x = marker2)) +
+  y_dens <- ggplot(plot_data, aes(y = marker2)) +
     geom_density(fill = "grey70", color = NA) +
     theme_void() +
-    coord_flip() +
-    scale_x_continuous(limits = range(plot_data$marker2))
+    scale_y_continuous(limits = panel_params$y.range, expand = c(0, 0))
 
   wrap_plots(
     x_dens,
