@@ -8,6 +8,7 @@ NULL
 #' @method DifferentialProximityAnalysis data.frame
 #'
 #' @examples
+#' \dontrun{
 #' library(dplyr)
 #' example_data <- tidyr::expand_grid(
 #'   marker_1 = c("HLA-ABC", "B2M", "CD4", "CD8", "CD20", "CD19", "CD45", "CD43") |>
@@ -26,7 +27,7 @@ NULL
 #'       mutate(sampleID = "treatment")
 #'   )
 #'
-#' # Compute statistics
+#' # Deprecated long-table path; prefer DifferentialProximityAnalysis() on a Seurat object
 #' dp_results <- DifferentialProximityAnalysis(
 #'   example_data,
 #'   contrast_column = "sampleID",
@@ -34,6 +35,7 @@ NULL
 #'   proximity_metric = "join_count_z",
 #'   metric_type = "self"
 #' )
+#' }
 #'
 #' @export
 #'
@@ -51,6 +53,23 @@ DifferentialProximityAnalysis.data.frame <- function(
   verbose = TRUE,
   ...
 ) {
+  lifecycle::deprecate_warn(
+    when = "0.29.0",
+    what = "DifferentialProximityAnalysis.data.frame()",
+    with = "DifferentialProximityAnalysis.Seurat()",
+    details = c(
+      paste(
+        "Prefer a Seurat object with the default method = \"seurat\",",
+        "which zero-fills missing marker-pair observations."
+      ),
+      paste(
+        "Seurat method = \"legacy\" also uses this long-table path",
+        "and is deprecated."
+      )
+    ),
+    id = "pixelatorR-DifferentialProximityAnalysis-legacy"
+  )
+
   .validate_da_input(
     object, contrast_column, reference, targets, group_vars,
     proximity_metric, min_cells_per_group, FALSE,
@@ -512,7 +531,8 @@ DifferentialProximityAnalysis.Matrix <- function(
 #' number of observations per group can be less than the number of cells in that group. Ignoring
 #' missing values can lead to confusing estimates of group statistics and misses comparisons
 #' where one of the two test groups have no observations.
-#' The "legacy" method is provided for backward compatibility and may be removed in future versions.
+#' The "legacy" method is `r lifecycle::badge("deprecated")` and provided for
+#' backward compatibility; it will be removed in a future version.
 #'
 #' @param assay Name of assay to use
 #'
@@ -557,6 +577,19 @@ DifferentialProximityAnalysis.Seurat <- function(
   assay <- .validate_or_set_assay(object, assay)
 
   method <- match.arg(method, choices = c("seurat", "legacy"))
+  if (identical(method, "legacy")) {
+    lifecycle::deprecate_warn(
+      when = "0.29.0",
+      what = 'DifferentialProximityAnalysis(method = "legacy")',
+      with = 'DifferentialProximityAnalysis(method = "seurat")',
+      details = paste(
+        "The legacy long-table Wilcoxon path ignores missing marker-pair",
+        "observations. Prefer the default method = \"seurat\", which",
+        "zero-fills missing values."
+      ),
+      id = "pixelatorR-DifferentialProximityAnalysis-legacy"
+    )
+  }
 
   # Add group data
   group_data <- .select_group_data(object[[]], contrast_column, group_vars)

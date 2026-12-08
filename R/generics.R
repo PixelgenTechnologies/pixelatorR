@@ -1095,11 +1095,14 @@ RestorePaths <- function(
 #' score of 0. Marker pairs rarely have a proximity score of 0, except for extremely low abundant pairs
 #' which are usually filtered out in the pre-processing steps.
 #'
-#' With the "legacy" method, the missing observations are ignored and the tests are computed only on the
-#' marker pairs that are present in both groups. This strategy has two important limitations: 1) it tends
-#' to focus the results on subsets of cells which are not necessarily representative of the entire population
-#' of interest, and 2) if one of the two conditions (target or reference) has no observations for a pair,
-#' that comparison will be skipped.
+#' With the deprecated "legacy" method (and the deprecated
+#' \code{DifferentialProximityAnalysis.data.frame} path), the missing observations
+#' are ignored and the tests are computed only on the marker pairs that are
+#' present in both groups. This strategy has two important limitations: 1) it
+#' tends to focus the results on subsets of cells which are not necessarily
+#' representative of the entire population of interest, and 2) if one of the two
+#' conditions (target or reference) has no observations for a pair, that
+#' comparison will be skipped.
 #'
 #' @concept DA
 #' @family DA-methods

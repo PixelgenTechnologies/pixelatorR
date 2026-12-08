@@ -134,7 +134,8 @@ always equal to the number of cells in that group, while for the latter ("legacy
 number of observations per group can be less than the number of cells in that group. Ignoring
 missing values can lead to confusing estimates of group statistics and misses comparisons
 where one of the two test groups have no observations.
-The "legacy" method is provided for backward compatibility and may be removed in future versions.}
+The "legacy" method is \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} and provided for
+backward compatibility; it will be removed in a future version.}
 }
 \value{
 A \code{tbl_df} object with test results
@@ -228,14 +229,18 @@ a marker pair that is truly absent in a component and a marker pair that is pres
 score of 0. Marker pairs rarely have a proximity score of 0, except for extremely low abundant pairs
 which are usually filtered out in the pre-processing steps.
 
-With the "legacy" method, the missing observations are ignored and the tests are computed only on the
-marker pairs that are present in both groups. This strategy has two important limitations: 1) it tends
-to focus the results on subsets of cells which are not necessarily representative of the entire population
-of interest, and 2) if one of the two conditions (target or reference) has no observations for a pair,
-that comparison will be skipped.
+With the deprecated "legacy" method (and the deprecated
+\code{DifferentialProximityAnalysis.data.frame} path), the missing observations
+are ignored and the tests are computed only on the marker pairs that are
+present in both groups. This strategy has two important limitations: 1) it
+tends to focus the results on subsets of cells which are not necessarily
+representative of the entire population of interest, and 2) if one of the two
+conditions (target or reference) has no observations for a pair, that
+comparison will be skipped.
 }
 
 \examples{
+\dontrun{
 library(dplyr)
 example_data <- tidyr::expand_grid(
   marker_1 = c("HLA-ABC", "B2M", "CD4", "CD8", "CD20", "CD19", "CD45", "CD43") |>
@@ -254,7 +259,7 @@ example_data <- example_data |>
       mutate(sampleID = "treatment")
   )
 
-# Compute statistics
+# Deprecated long-table path; prefer DifferentialProximityAnalysis() on a Seurat object
 dp_results <- DifferentialProximityAnalysis(
   example_data,
   contrast_column = "sampleID",
@@ -262,6 +267,7 @@ dp_results <- DifferentialProximityAnalysis(
   proximity_metric = "join_count_z",
   metric_type = "self"
 )
+}
 
 }
 \seealso{

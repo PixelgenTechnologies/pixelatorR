@@ -75,12 +75,14 @@ for (assay_version in c("v3", "v5")) {
       filter(marker_1 == marker_2)
 
     expect_no_error({
-      de_results <- DifferentialProximityAnalysis(
-        prox_scores,
-        contrast_column = "cell_type",
-        targets = "CD4T",
-        reference = "pDC",
-        verbose = FALSE
+      de_results <- lifecycle::expect_deprecated(
+        DifferentialProximityAnalysis(
+          prox_scores,
+          contrast_column = "cell_type",
+          targets = "CD4T",
+          reference = "pDC",
+          verbose = FALSE
+        )
       )
     })
 
@@ -117,28 +119,32 @@ for (assay_version in c("v3", "v5")) {
 
     # legacy method
     expect_no_error({
-      de_results1 <- DifferentialProximityAnalysis(
-        seur_obj_big,
-        contrast_column = "cell_type",
-        targets = "CD4T",
-        reference = "pDC",
-        method = "legacy",
-        min_exp_join_count = 50,
-        verbose = FALSE
+      de_results1 <- lifecycle::expect_deprecated(
+        DifferentialProximityAnalysis(
+          seur_obj_big,
+          contrast_column = "cell_type",
+          targets = "CD4T",
+          reference = "pDC",
+          method = "legacy",
+          min_exp_join_count = 50,
+          verbose = FALSE
+        )
       )
     })
 
     # data.table backend
     expect_no_error({
-      de_results2 <- DifferentialProximityAnalysis(
-        seur_obj_big,
-        contrast_column = "cell_type",
-        targets = "CD4T",
-        reference = "pDC",
-        method = "legacy",
-        min_exp_join_count = 50,
-        backend = "data.table",
-        verbose = FALSE
+      de_results2 <- lifecycle::expect_deprecated(
+        DifferentialProximityAnalysis(
+          seur_obj_big,
+          contrast_column = "cell_type",
+          targets = "CD4T",
+          reference = "pDC",
+          method = "legacy",
+          min_exp_join_count = 50,
+          backend = "data.table",
+          verbose = FALSE
+        )
       )
     })
     expect_equal(de_results1, de_results2)
