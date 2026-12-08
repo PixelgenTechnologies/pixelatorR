@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `DensityScatterPlot(..., margin_density = TRUE)` now aligns the marginal
+  density panels with the main scatter plot's built axis ranges (including shared
+  `equal_axes = TRUE` limits and default ggplot2 expansion), instead of using the
+  raw per-marker data range.
 - Component IDs read from PXL files are now passed to DuckDB as bound query
   parameters in `fetch_node_neighborhoods()`, `PixelDB$components_layout()`,
   `PixelDB$components_marker_counts()` and `PixelDB$components_cell_graph()`

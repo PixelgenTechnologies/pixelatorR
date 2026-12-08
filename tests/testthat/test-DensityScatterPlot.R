@@ -757,4 +757,36 @@ for (assay_version in c("v3", "v5")) {
       )
     )
   })
+
+  test_that("Marginal density panels align with scatter plot axes", {
+    set.seed(1)
+    n_asym <- 500
+    counts_asym <- rbind(
+      Feature1 = rpois(n_asym, 5),
+      Feature2 = rpois(n_asym, 40)
+    )
+    colnames(counts_asym) <- paste0("Cell", seq_len(n_asym))
+    obj_asym <- CreateSeuratObject(counts = counts_asym)
+
+    for (eq in c(TRUE, FALSE)) {
+      p <- suppressWarnings(
+        DensityScatterPlot(
+          obj_asym,
+          marker1 = "Feature1",
+          marker2 = "Feature2",
+          layer = "counts",
+          margin_density = TRUE,
+          equal_axes = eq,
+          coord_fixed = FALSE,
+          grid_n = 25
+        )
+      )
+      x_panel <- ggplot2::ggplot_build(p[[1]])$layout$panel_params[[1]]
+      main_panel <- ggplot2::ggplot_build(p[[3]])$layout$panel_params[[1]]
+      y_panel <- ggplot2::ggplot_build(p[[4]])$layout$panel_params[[1]]
+
+      expect_equal(x_panel$x.range, main_panel$x.range)
+      expect_equal(y_panel$y.range, main_panel$y.range)
+    }
+  })
 }
