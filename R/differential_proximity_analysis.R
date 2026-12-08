@@ -53,22 +53,26 @@ DifferentialProximityAnalysis.data.frame <- function(
   verbose = TRUE,
   ...
 ) {
-  lifecycle::deprecate_warn(
-    when = "0.29.0",
-    what = "DifferentialProximityAnalysis.data.frame()",
-    with = "DifferentialProximityAnalysis.Seurat()",
-    details = c(
-      paste(
-        "Prefer a Seurat object with the default method = \"seurat\",",
-        "which zero-fills missing marker-pair observations."
+  # Seurat method = "legacy" already warns; skip the duplicate message there.
+  dots <- list(...)
+  if (!isTRUE(dots$.from_seurat_legacy)) {
+    lifecycle::deprecate_warn(
+      when = "0.29.0",
+      what = "DifferentialProximityAnalysis.data.frame()",
+      with = "DifferentialProximityAnalysis.Seurat()",
+      details = c(
+        paste(
+          "Prefer a Seurat object with the default method = \"seurat\",",
+          "which zero-fills missing marker-pair observations."
+        ),
+        paste(
+          "Seurat method = \"legacy\" also uses this long-table path",
+          "and is deprecated."
+        )
       ),
-      paste(
-        "Seurat method = \"legacy\" also uses this long-table path",
-        "and is deprecated."
-      )
-    ),
-    id = "pixelatorR-DifferentialProximityAnalysis-legacy"
-  )
+      id = "pixelatorR-DifferentialProximityAnalysis-legacy"
+    )
+  }
 
   .validate_da_input(
     object, contrast_column, reference, targets, group_vars,
@@ -648,7 +652,7 @@ DifferentialProximityAnalysis.Seurat <- function(
 
   # Run differential proximity analysis
   proximity_test_results <- switch(method,
-    legacy = DifferentialProximityAnalysis(
+    legacy = DifferentialProximityAnalysis.data.frame(
       object = proximity_data,
       contrast_column = contrast_column,
       reference = reference,
@@ -658,7 +662,8 @@ DifferentialProximityAnalysis.Seurat <- function(
       backend = backend,
       p_adjust_method = p_adjust_method,
       min_cells_per_group = min_cells_per_group,
-      verbose = verbose
+      verbose = verbose,
+      .from_seurat_legacy = TRUE
     ),
     seurat = DifferentialProximityAnalysis(
       object = proximity_data,
