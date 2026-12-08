@@ -584,8 +584,8 @@ DifferentialProximityAnalysis.Seurat <- function(
   if (identical(method, "legacy")) {
     lifecycle::deprecate_warn(
       when = "0.29.0",
-      what = 'DifferentialProximityAnalysis(method = "legacy")',
-      with = 'DifferentialProximityAnalysis(method = "seurat")',
+      what = I('`DifferentialProximityAnalysis(method = "legacy")`'),
+      with = I('`DifferentialProximityAnalysis(method = "seurat")`'),
       details = paste(
         "The legacy long-table Wilcoxon path ignores missing marker-pair",
         "observations. Prefer the default method = \"seurat\", which",
