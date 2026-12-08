@@ -781,12 +781,17 @@ for (assay_version in c("v3", "v5")) {
           grid_n = 25
         )
       )
-      x_panel <- ggplot2::ggplot_build(p[[1]])$layout$panel_params[[1]]
+      x_build <- ggplot2::ggplot_build(p[[1]])
+      x_panel <- x_build$layout$panel_params[[1]]
       main_panel <- ggplot2::ggplot_build(p[[3]])$layout$panel_params[[1]]
       y_panel <- ggplot2::ggplot_build(p[[4]])$layout$panel_params[[1]]
 
       expect_equal(x_panel$x.range, main_panel$x.range)
       expect_equal(y_panel$y.range, main_panel$y.range)
+      expect_equal(
+        range(x_build$data[[1]]$x),
+        range(counts_asym["Feature1", ])
+      )
     }
   })
 }

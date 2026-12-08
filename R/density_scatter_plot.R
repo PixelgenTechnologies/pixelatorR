@@ -881,15 +881,18 @@ DensityScatterPlot <- function(
 .addMarginalDensity <- function(gg, plot_data) {
   panel_params <- ggplot_build(gg)$layout$panel_params[[1]]
 
+  # Clip via coord_cartesian() rather than scale limits so density is estimated
+  # over the marker's own range without dropping out-of-range points or
+  # diluting the 512-point KDE grid across a wider shared axis.
   x_dens <- ggplot(plot_data, aes(x = marker1)) +
     geom_density(fill = "grey70", color = NA) +
     theme_void() +
-    scale_x_continuous(limits = panel_params$x.range, expand = c(0, 0))
+    coord_cartesian(xlim = panel_params$x.range, expand = FALSE)
 
   y_dens <- ggplot(plot_data, aes(y = marker2)) +
     geom_density(fill = "grey70", color = NA) +
     theme_void() +
-    scale_y_continuous(limits = panel_params$y.range, expand = c(0, 0))
+    coord_cartesian(ylim = panel_params$y.range, expand = FALSE)
 
   wrap_plots(
     x_dens,

@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `DensityScatterPlot(..., margin_density = TRUE)` now uses
+  `coord_cartesian(expand = FALSE)` with the main scatter plot's built axis
+  ranges instead of scale `limits`, avoiding out-of-range data drops and KDE
+  grid dilution on tight markers when `equal_axes = TRUE`.
+
 ## [0.28.0] - 2026-12-08
 
 ### Added
