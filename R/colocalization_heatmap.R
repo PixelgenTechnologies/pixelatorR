@@ -786,7 +786,7 @@ ColocalizationHeatmap <- function(
       )
     }
     if (!is.null(annotation_frames)) {
-      p <- .dedupe_heatmap_annotation_legends(p)
+      p <- .dedupe_heatmap_annotation_legends(p, annotation_frames)
     }
   }
 

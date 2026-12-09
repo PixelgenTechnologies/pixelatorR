@@ -288,6 +288,37 @@ test_that("Marker annotation tracks work as expected", {
   )
   named_swatch <- p_named_missing[[4]]$data
   expect_equal(named_swatch$fill[named_swatch$label == "missing"], "#E05573")
+
+  # A category that appears only on the columns still needs its own legend.
+  ht_split <- ColocalizationHeatmap(
+    dca,
+    symmetrise = FALSE,
+    marker_annotations = tibble(
+      marker = markers,
+      protein_class = c("receptor", "kinase", "adhesion")
+    ),
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  expect_true(ht_split@top_annotation@anno_list[[1]]@show_legend)
+
+  p_shared <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    marker_annotations = tibble(
+      marker = markers,
+      protein_class = c("receptor", "kinase", "adhesion"),
+      compartment = c("membrane", "receptor", "cytosol")
+    ),
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  shared_swatch <- p_shared[[4]]$data
+  compartment <- shared_swatch[shared_swatch$track == "compartment", ]
+  expect_equal(
+    compartment$label[order(compartment$y, decreasing = TRUE)],
+    c("membrane", "receptor", "cytosol")
+  )
 })
 
 test_that("Marker annotation tracks reject invalid input", {

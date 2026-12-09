@@ -406,14 +406,20 @@
   return(args)
 }
 
-#' Keep one legend when the same track is drawn on both axes
+#' Hide a duplicate legend when both axes show the same categories
+#'
+#' The column legend stays when it includes a category the row legend does
+#' not. \code{pheatmap()} drops unused factor levels, so hiding that legend
+#' would leave a column-only colour with no legend entry.
 #'
 #' @param heatmap A ComplexHeatmap \code{Heatmap} object.
+#' @param frames Output of \code{.marker_annotation_frames()}.
 #'
-#' @return The heatmap, with duplicate column-annotation legends hidden.
+#' @return The heatmap, with a duplicate column-annotation legend hidden when
+#' the two axes show the same categories.
 #'
 #' @noRd
-.dedupe_heatmap_annotation_legends <- function(heatmap) {
+.dedupe_heatmap_annotation_legends <- function(heatmap, frames) {
   top <- heatmap@top_annotation
   left <- heatmap@left_annotation
   if (is.null(top) || is.null(left)) {
@@ -424,7 +430,11 @@
   }
   shared <- intersect(names(top@anno_list), names(left@anno_list))
   for (track in shared) {
-    top@anno_list[[track]]@show_legend <- FALSE
+    row_labels <- unique(as.character(frames$vertical[[track]]))
+    column_labels <- unique(as.character(frames$horizontal[[track]]))
+    if (setequal(row_labels, column_labels)) {
+      top@anno_list[[track]]@show_legend <- FALSE
+    }
   }
   heatmap@top_annotation <- top
   return(heatmap)
@@ -576,6 +586,10 @@
 
 #' Swatch list for category colours
 #'
+#' Each track has its own numeric positions. A shared factor would merge
+#' levels across tracks, and a label used by two tracks would then reorder
+#' the later swatch.
+#'
 #' @param track_names Track columns, in table order.
 #' @param colors Named colour vectors, including \code{missing} where used.
 #'
@@ -587,7 +601,8 @@
     labels <- names(colors[[track]])
     data.frame(
       track = track,
-      label = factor(labels, levels = rev(labels)),
+      label = labels,
+      y = rev(seq_along(labels)),
       fill = unname(colors[[track]]),
       stringsAsFactors = FALSE
     )
@@ -595,7 +610,7 @@
   swatches <- do.call(rbind, rows)
   swatches$track <- factor(swatches$track, levels = track_names)
   return(
-    ggplot(swatches, aes(x = 1, y = label, fill = fill)) +
+    ggplot(swatches, aes(x = 1, y = y, fill = fill)) +
       geom_tile(width = 0.75, height = 0.75, color = "white") +
       geom_text(aes(x = 2, label = label), hjust = 0, size = 3) +
       facet_wrap(~track, ncol = 1, scales = "free_y") +
