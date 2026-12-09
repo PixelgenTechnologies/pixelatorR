@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ColocalizationHeatmap()` draws marker category bars, such as protein class,
+  on tile and dot plots from a user-supplied table.
+
 ### Deprecated
 
 - Soft-deprecated `DifferentialProximityAnalysis.data.frame()` and Seurat

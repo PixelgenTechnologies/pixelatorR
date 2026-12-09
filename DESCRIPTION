@@ -107,6 +107,7 @@ Collate:
     'cell_segmentation.R'
     'coarsened_pmds.R'
     'colocalization_heatmap.R'
+    'colocalization_heatmap_annotations.R'
     'local_proximity_scores.R'
     'compute_lps.R'
     'density_scatter_plot.R'

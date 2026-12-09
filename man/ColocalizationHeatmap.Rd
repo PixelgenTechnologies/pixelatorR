@@ -29,6 +29,11 @@ ColocalizationHeatmap(
   highlight_color_col = NULL,
   highlight_stroke = 1.2,
   highlight_shrink = 0.1,
+  marker_annotations = NULL,
+  annotation_marker_col = "marker",
+  annotation_side = c("row", "column"),
+  annotation_colors = NULL,
+  missing_annotation_color = "grey80",
   ...
 )
 }
@@ -107,11 +112,33 @@ highlighted cell borders. Must be at least 0 and less than 1. The default
 \code{0.1} leaves a small gap between adjacent highlights; \code{0} uses the
 full cell size.}
 
+\item{marker_annotations}{Optional data frame of marker categories. One
+column, named by \code{annotation_marker_col}, holds marker names. Each
+other column is a category track (for example protein class). A marker has
+one label per track. At most 6 tracks are allowed. Markers with no label,
+and markers absent from the table, are drawn as missing. The categories
+are drawn on the plot; \code{return_plot_data = TRUE} still checks the
+table and returns the heatmap data without them.}
+
+\item{annotation_marker_col}{Column in \code{marker_annotations} that holds
+marker names.}
+
+\item{annotation_side}{Which axes to annotate: \code{"row"} for the vertical
+marker axis, \code{"column"} for the horizontal marker axis, or both.}
+
+\item{annotation_colors}{Optional named list of colours, one entry per track.
+Names are track columns. Each entry is a named vector of category colours,
+or an unnamed vector in category order. Unlisted tracks are coloured
+automatically.}
+
+\item{missing_annotation_color}{Colour for markers with no category label.}
+
 \item{...}{Parameters passed to \code{pheatmap}}
 }
 \value{
-A \code{Heatmap} object/plot if \code{type = "tiles"} or a \code{ggplot}
-object/plot if \code{type = "dots"}.
+A \code{Heatmap} object/plot if \code{type = "tiles"}. If
+\code{type = "dots"}, a \code{ggplot} object, or a \code{patchwork} object
+when \code{marker_annotations} is set.
 }
 \description{
 Heatmap of a summary statistic between marker pairs (e.g. DCA from
@@ -175,6 +202,24 @@ ColocalizationHeatmap(
     marker_2 = c("M2", "M5")
   ),
   highlight_colors = "black"
+)
+
+# Category bars from a user-supplied table. Missing labels are grey.
+marker_annotations <- tibble(
+  marker = paste0("M", 1:10),
+  protein_class = rep(c("receptor", "adhesion", "other"), length.out = 10)
+)
+marker_annotations$protein_class[1] <- NA
+ColocalizationHeatmap(
+  dca_markers,
+  marker_annotations = marker_annotations,
+  annotation_colors = list(
+    protein_class = c(
+      receptor = "#496389",
+      adhesion = "#E05573",
+      other = "#BF9871"
+    )
+  )
 )
 
 # Map border colours from a column in highlight_pairs (dots only)

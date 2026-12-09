@@ -101,6 +101,7 @@
 #' @importFrom ggplot2 expansion
 #' @importFrom ggplot2 facet_grid
 #' @importFrom ggplot2 facet_wrap
+#' @importFrom ggplot2 geom_bar
 #' @importFrom ggplot2 geom_col
 #' @importFrom ggplot2 geom_density
 #' @importFrom ggplot2 geom_hline

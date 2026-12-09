@@ -67,10 +67,27 @@
 #' highlighted cell borders. Must be at least 0 and less than 1. The default
 #' \code{0.1} leaves a small gap between adjacent highlights; \code{0} uses the
 #' full cell size.
+#' @param marker_annotations Optional data frame of marker categories. One
+#' column, named by \code{annotation_marker_col}, holds marker names. Each
+#' other column is a category track (for example protein class). A marker has
+#' one label per track. At most 6 tracks are allowed. Markers with no label,
+#' and markers absent from the table, are drawn as missing. The categories
+#' are drawn on the plot; \code{return_plot_data = TRUE} still checks the
+#' table and returns the heatmap data without them.
+#' @param annotation_marker_col Column in \code{marker_annotations} that holds
+#' marker names.
+#' @param annotation_side Which axes to annotate: \code{"row"} for the vertical
+#' marker axis, \code{"column"} for the horizontal marker axis, or both.
+#' @param annotation_colors Optional named list of colours, one entry per track.
+#' Names are track columns. Each entry is a named vector of category colours,
+#' or an unnamed vector in category order. Unlisted tracks are coloured
+#' automatically.
+#' @param missing_annotation_color Colour for markers with no category label.
 #' @param ... Parameters passed to \code{pheatmap}
 #'
-#' @return A \code{Heatmap} object/plot if \code{type = "tiles"} or a \code{ggplot}
-#' object/plot if \code{type = "dots"}.
+#' @return A \code{Heatmap} object/plot if \code{type = "tiles"}. If
+#' \code{type = "dots"}, a \code{ggplot} object, or a \code{patchwork} object
+#' when \code{marker_annotations} is set.
 #'
 #'
 #' @examples
@@ -117,6 +134,24 @@
 #'     marker_2 = c("M2", "M5")
 #'   ),
 #'   highlight_colors = "black"
+#' )
+#'
+#' # Category bars from a user-supplied table. Missing labels are grey.
+#' marker_annotations <- tibble(
+#'   marker = paste0("M", 1:10),
+#'   protein_class = rep(c("receptor", "adhesion", "other"), length.out = 10)
+#' )
+#' marker_annotations$protein_class[1] <- NA
+#' ColocalizationHeatmap(
+#'   dca_markers,
+#'   marker_annotations = marker_annotations,
+#'   annotation_colors = list(
+#'     protein_class = c(
+#'       receptor = "#496389",
+#'       adhesion = "#E05573",
+#'       other = "#BF9871"
+#'     )
+#'   )
 #' )
 #'
 #' # Map border colours from a column in highlight_pairs (dots only)
@@ -201,6 +236,11 @@ ColocalizationHeatmap <- function(
   highlight_color_col = NULL,
   highlight_stroke = 1.2,
   highlight_shrink = 0.1,
+  marker_annotations = NULL,
+  annotation_marker_col = "marker",
+  annotation_side = c("row", "column"),
+  annotation_colors = NULL,
+  missing_annotation_color = "grey80",
   ...
 ) {
   # Check if pheatmap is installed
@@ -328,6 +368,14 @@ ColocalizationHeatmap <- function(
       )
     }
   }
+  marker_annotation_spec <- .normalize_marker_annotations(
+    marker_annotations = marker_annotations,
+    annotation_marker_col = annotation_marker_col,
+    annotation_side = if (missing(annotation_side)) NULL else annotation_side,
+    annotation_colors = annotation_colors,
+    missing_annotation_color = missing_annotation_color,
+    annotations_requested = !missing(annotation_side) || !is.null(annotation_colors)
+  )
 
   # Check if the data is grouped
   if (is.grouped_df(data)) {
@@ -474,6 +522,22 @@ ColocalizationHeatmap <- function(
     }
   }
 
+  annotation_frames <- NULL
+  if (!is.null(marker_annotation_spec)) {
+    if (type == "tiles") {
+      vertical_markers <- rownames(plot_data_wide)
+      horizontal_markers <- colnames(plot_data_wide)
+    } else {
+      vertical_markers <- rev(.marker_axis_limits(plot_data[[marker2_col]]))
+      horizontal_markers <- .marker_axis_limits(plot_data[[marker1_col]])
+    }
+    annotation_frames <- .marker_annotation_frames(
+      spec = marker_annotation_spec,
+      vertical_markers = vertical_markers,
+      horizontal_markers = horizontal_markers
+    )
+  }
+
   # Plot heatmap
   if (type == "dots") {
     p <- ggplot(
@@ -557,11 +621,45 @@ ColocalizationHeatmap <- function(
       scale_x_discrete(position = "top") +
       scale_fill_gradientn(colors = colors, limits = legend_range) +
       theme_bw() +
-      theme(axis.text.x = element_text(angle = 45, hjust = 0)) +
-      coord_fixed() +
-      labs(size = size_col_label)
+      theme(axis.text.x = element_text(angle = 45, hjust = 0))
+
+    if (is.null(annotation_frames)) {
+      p <- p +
+        coord_fixed() +
+        labs(size = size_col_label)
+    } else {
+      # Axis titles and a fixed aspect shift the dot panel away from the
+      # category bars. The marker labels stay on the axes.
+      p <- p +
+        labs(x = NULL, y = NULL, size = size_col_label)
+    }
+
+    if (!is.null(annotation_frames)) {
+      p <- .compose_colocalization_dot_annotations(
+        p = p,
+        frames = annotation_frames,
+        horizontal_levels = horizontal_markers,
+        vertical_levels = vertical_markers
+      )
+    }
   } else {
     pheatmap_args <- list(...)
+    reserved_annotation_args <- intersect(
+      names(pheatmap_args),
+      c("annotation_row", "annotation_col", "annotation_colors", "annotation")
+    )
+    if (!is.null(annotation_frames) && length(reserved_annotation_args) > 0) {
+      cli::cli_abort(
+        c(
+          "x" = paste(
+            "{.arg marker_annotations} cannot be combined with",
+            "{.arg {reserved_annotation_args}} passed through {.arg ...}."
+          ),
+          "i" = "Use {.arg marker_annotations} and {.arg annotation_colors}."
+        )
+      )
+    }
+    heatmap_annotation_args <- .heatmap_annotation_args(annotation_frames)
     if (!is.null(highlight_pairs) && nrow(highlight_pairs) > 0) {
       highlight_mat <- matrix(
         FALSE,
@@ -628,22 +726,32 @@ ColocalizationHeatmap <- function(
             clustering_method = clustering_method,
             layer_fun = layer_fun
           ),
+          heatmap_annotation_args,
           pheatmap_args
         )
       )
     } else {
-      p <- plot_data_wide |>
-        ComplexHeatmap::pheatmap(
-          breaks = seq(legend_range[1], legend_range[2], length.out = 101),
-          color = colorRampPalette(colors)(100),
-          heatmap_legend_param = list(title = legend_title),
-          cluster_rows = cluster_rows,
-          cluster_cols = cluster_cols,
-          clustering_distance_rows = clustering_distance_rows,
-          clustering_distance_cols = clustering_distance_cols,
-          clustering_method = clustering_method,
-          ...
+      p <- do.call(
+        ComplexHeatmap::pheatmap,
+        c(
+          list(
+            mat = plot_data_wide,
+            breaks = seq(legend_range[1], legend_range[2], length.out = 101),
+            color = colorRampPalette(colors)(100),
+            heatmap_legend_param = list(title = legend_title),
+            cluster_rows = cluster_rows,
+            cluster_cols = cluster_cols,
+            clustering_distance_rows = clustering_distance_rows,
+            clustering_distance_cols = clustering_distance_cols,
+            clustering_method = clustering_method
+          ),
+          heatmap_annotation_args,
+          pheatmap_args
         )
+      )
+    }
+    if (!is.null(annotation_frames)) {
+      p <- .dedupe_heatmap_annotation_legends(p)
     }
   }
 

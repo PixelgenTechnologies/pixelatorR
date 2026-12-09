@@ -160,6 +160,260 @@ test_that("ColocalizationHeatmap works as expected", {
   )
 })
 
+test_that("Marker annotation tracks work as expected", {
+  markers <- c("M1", "M2", "M3")
+  ann <- tibble(
+    marker = markers,
+    protein_class = c("receptor", NA, "kinase")
+  )
+  spec <- pixelatorR:::.normalize_marker_annotations(
+    marker_annotations = ann,
+    annotation_marker_col = "marker",
+    annotation_side = NULL,
+    annotation_colors = NULL,
+    missing_annotation_color = "grey80",
+    annotations_requested = FALSE
+  )
+  frames <- pixelatorR:::.marker_annotation_frames(
+    spec,
+    vertical_markers = c("M2", "M1", "M3"),
+    horizontal_markers = c("M1", "M2", "M3")
+  )
+  expect_equal(
+    frames$vertical,
+    structure(
+      list(protein_class = structure(
+        c(3L, 1L, 2L),
+        levels = c("receptor", "kinase", "missing"),
+        class = "factor"
+      )),
+      class = "data.frame",
+      row.names = c("M2", "M1", "M3")
+    )
+  )
+  expect_equal(
+    frames$horizontal,
+    structure(
+      list(protein_class = structure(
+        c(1L, 3L, 2L),
+        levels = c("receptor", "kinase", "missing"),
+        class = "factor"
+      )),
+      class = "data.frame",
+      row.names = c("M1", "M2", "M3")
+    )
+  )
+  expect_equal(
+    frames$colors,
+    list(protein_class = c(receptor = "#496389", kinase = "#E05573", missing = "grey80"))
+  )
+  expect_equal(
+    pixelatorR:::.resolve_annotation_colors(
+      levels = list(protein_class = c("receptor", "kinase")),
+      annotation_colors = list(protein_class = c("#111111", "#222222")),
+      track_names = "protein_class"
+    ),
+    list(protein_class = c(receptor = "#111111", kinase = "#222222"))
+  )
+
+  logical_ann <- tibble(marker = markers, expressed = c(TRUE, FALSE, NA))
+  logical_spec <- pixelatorR:::.normalize_marker_annotations(
+    marker_annotations = logical_ann,
+    annotation_marker_col = "marker",
+    annotation_side = NULL,
+    annotation_colors = NULL,
+    missing_annotation_color = "grey80",
+    annotations_requested = FALSE
+  )
+  logical_frames <- pixelatorR:::.marker_annotation_frames(
+    logical_spec,
+    vertical_markers = c("M2", "M1", "M3"),
+    horizontal_markers = c("M1", "M2", "M3")
+  )
+  expect_equal(
+    logical_frames$vertical,
+    structure(
+      list(expressed = structure(
+        c(2L, 1L, 3L),
+        levels = c("TRUE", "FALSE", "missing"),
+        class = "factor"
+      )),
+      class = "data.frame",
+      row.names = c("M2", "M1", "M3")
+    )
+  )
+  expect_equal(
+    logical_frames$colors,
+    list(expressed = c(
+      "TRUE" = "#496389",
+      "FALSE" = "#E05573",
+      missing = "grey80"
+    ))
+  )
+  expect_no_error(
+    pixelatorR:::.normalize_marker_annotations(
+      marker_annotations = ann |>
+        mutate(
+          track_2 = "a",
+          track_3 = "b",
+          track_4 = "c",
+          track_5 = "d",
+          track_6 = "e"
+        ),
+      annotation_marker_col = "marker",
+      annotation_side = NULL,
+      annotation_colors = NULL,
+      missing_annotation_color = "grey80",
+      annotations_requested = FALSE
+    )
+  )
+
+  dca <- tidyr::expand_grid(marker_1 = markers, marker_2 = markers) |>
+    filter(marker_1 > marker_2) |>
+    mutate(estimate = c(-1, 0.5, 1.5), p_adj = c(0.2, 0.01, 0.4))
+  ht <- ColocalizationHeatmap(
+    dca,
+    marker_annotations = ann,
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  expect_equal(length(ht@left_annotation), 1)
+  expect_equal(length(ht@top_annotation), 1)
+  expect_false(ht@top_annotation@anno_list[[1]]@show_legend)
+
+  ht_plain <- ColocalizationHeatmap(dca, cluster_rows = TRUE, cluster_cols = TRUE)
+  ht_annotated <- ColocalizationHeatmap(
+    dca,
+    marker_annotations = ann,
+    cluster_rows = TRUE,
+    cluster_cols = TRUE
+  )
+  plain_drawn <- suppressMessages(ComplexHeatmap::draw(ht_plain))
+  annotated_drawn <- suppressMessages(ComplexHeatmap::draw(ht_annotated))
+  expect_identical(
+    ComplexHeatmap::row_order(plain_drawn),
+    ComplexHeatmap::row_order(annotated_drawn)
+  )
+  expect_identical(
+    ComplexHeatmap::column_order(plain_drawn),
+    ComplexHeatmap::column_order(annotated_drawn)
+  )
+
+  ht_column <- ColocalizationHeatmap(
+    dca,
+    marker_annotations = ann,
+    annotation_side = "column",
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  expect_null(ht_column@left_annotation)
+  expect_equal(length(ht_column@top_annotation), 1)
+
+  p <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    marker_annotations = ann,
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  expect_s3_class(p, "patchwork")
+
+  expect_no_error(
+    ColocalizationHeatmap(
+      dca,
+      type = "dots",
+      marker_annotations = ann,
+      highlight_pairs = tibble(marker_1 = "M2", marker_2 = "M1"),
+      cluster_rows = FALSE,
+      cluster_cols = FALSE
+    )
+  )
+  expect_no_error(
+    ColocalizationHeatmap(
+      dca,
+      marker_annotations = ann,
+      highlight_pairs = tibble(marker_1 = "M2", marker_2 = "M1"),
+      cluster_rows = FALSE,
+      cluster_cols = FALSE
+    )
+  )
+
+  expect_warning(
+    ColocalizationHeatmap(
+      dca,
+      marker_annotations = tibble(
+        marker = c(markers, "M9"),
+        protein_class = c("receptor", "kinase", "kinase", "other")
+      ),
+      cluster_rows = FALSE,
+      cluster_cols = FALSE
+    ),
+    "not in the heatmap"
+  )
+})
+
+test_that("Marker annotation tracks reject invalid input", {
+  markers <- c("M1", "M2", "M3")
+  dca <- tidyr::expand_grid(marker_1 = markers, marker_2 = markers) |>
+    filter(marker_1 > marker_2) |>
+    mutate(estimate = c(-1, 0.5, 1.5), p_adj = c(0.2, 0.01, 0.4))
+  ann <- tibble(marker = markers, protein_class = c("receptor", "adhesion", "kinase"))
+
+  expect_error(
+    ColocalizationHeatmap(dca, annotation_side = "row"),
+    "marker_annotations"
+  )
+  expect_error(
+    ColocalizationHeatmap(
+      dca,
+      marker_annotations = ann |>
+        mutate(
+          track_2 = "a",
+          track_3 = "b",
+          track_4 = "c",
+          track_5 = "d",
+          track_6 = "e",
+          track_7 = "f"
+        )
+    ),
+    "maximum is 6"
+  )
+  expect_error(
+    ColocalizationHeatmap(dca, marker_annotations = bind_rows(ann, ann[1, ])),
+    "only once"
+  )
+  expect_error(
+    ColocalizationHeatmap(dca, marker_annotations = ann |> mutate(protein_class = 1)),
+    "character, factor, or logical"
+  )
+  expect_error(
+    ColocalizationHeatmap(
+      dca,
+      marker_annotations = ann,
+      annotation_colors = list(protein_class = c(receptor = "#496389"))
+    ),
+    "missing colours"
+  )
+  expect_error(
+    ColocalizationHeatmap(
+      dca,
+      marker_annotations = ann,
+      annotation_row = data.frame(protein_class = "receptor", row.names = "M1")
+    ),
+    "annotation_row"
+  )
+  expect_error(
+    ColocalizationHeatmap(
+      dca,
+      marker_annotations = tibble(
+        marker = markers,
+        protein_class = c("receptor", "missing", NA)
+      )
+    ),
+    "category"
+  )
+})
+
 test_that("ColocalizationHeatmap fails with invalid input", {
   expect_error(ColocalizationHeatmap("Invalid"))
   expect_error(ColocalizationHeatmap(prox_summarized, marker1_col = "Invalid"))
