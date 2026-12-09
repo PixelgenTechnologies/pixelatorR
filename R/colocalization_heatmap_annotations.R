@@ -265,6 +265,7 @@
         )
       }
       levels <- c(levels, "missing")
+      attr(levels, "synthetic_missing") <- TRUE
     }
     shown[[track]] <- levels
   }
@@ -273,7 +274,12 @@
 
 #' Resolve category colours for the levels that are drawn
 #'
-#' @param levels Named list of category levels, including \code{missing}.
+#' A level named \code{missing} is painted \code{grey80} only when it was added
+#' for markers with no label. A category the user actually named \code{missing}
+#' keeps a normal colour.
+#'
+#' @param levels Named list of category levels. A vector may carry
+#'   \code{synthetic_missing} when the grey placeholder was appended.
 #' @param annotation_colors Optional named list of named colour vectors.
 #' @param call Environment used for error messages.
 #'
@@ -313,7 +319,11 @@
   colors <- list()
   start <- 0L
   for (track in names(levels)) {
-    named_levels <- setdiff(levels[[track]], "missing")
+    synthetic_missing <- isTRUE(attr(levels[[track]], "synthetic_missing"))
+    named_levels <- levels[[track]]
+    if (synthetic_missing) {
+      named_levels <- setdiff(named_levels, "missing")
+    }
     user_colors <- if (is.null(annotation_colors)) NULL else annotation_colors[[track]]
     if (is.null(user_colors)) {
       idx <- (seq_along(named_levels) + start - 1L) %% length(palette) + 1L
@@ -341,7 +351,7 @@
       }
       track_colors <- user_colors[named_levels]
     }
-    if ("missing" %in% levels[[track]]) {
+    if (synthetic_missing) {
       track_colors <- c(track_colors, stats::setNames("grey80", "missing"))
     }
     colors[[track]] <- track_colors

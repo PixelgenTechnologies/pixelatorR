@@ -271,6 +271,23 @@ test_that("Marker annotation tracks work as expected", {
     cluster_cols = FALSE
   )
   expect_equal(sort(unique(as.character(p_column[[3]]$data$label))), c("kinase", "missing"))
+
+  # A category the user named "missing" is a real label, not the grey placeholder.
+  p_named_missing <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    marker_annotations = tibble(
+      marker = markers,
+      protein_class = c("receptor", "missing", "kinase")
+    ),
+    annotation_colors = list(
+      protein_class = c(receptor = "#496389", missing = "#E05573", kinase = "#4D988D")
+    ),
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  named_swatch <- p_named_missing[[4]]$data
+  expect_equal(named_swatch$fill[named_swatch$label == "missing"], "#E05573")
 })
 
 test_that("Marker annotation tracks reject invalid input", {
