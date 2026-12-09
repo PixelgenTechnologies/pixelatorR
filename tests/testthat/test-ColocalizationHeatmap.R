@@ -357,6 +357,33 @@ test_that("Marker annotation tracks work as expected", {
   many_swatch <- p_many[[4]]$data
   expect_gt(length(unique(many_swatch$tile_x)), 1)
   expect_true(all(table(many_swatch$tile_x) <= 12))
+
+  # Category bars keep the same marker order as an unclustered dot plot.
+  plain_hl <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    highlight_pairs = tibble(marker_1 = "M3", marker_2 = "M1"),
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  annotated_hl <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    marker_annotations = ann,
+    highlight_pairs = tibble(marker_1 = "M3", marker_2 = "M1"),
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  plain_built <- ggplot2::ggplot_build(plain_hl)
+  annotated_built <- ggplot2::ggplot_build(annotated_hl[[2]])
+  expect_equal(
+    annotated_built$layout$panel_params[[1]]$x$limits,
+    plain_built$layout$panel_params[[1]]$x$limits
+  )
+  expect_equal(
+    annotated_built$layout$panel_params[[1]]$y$limits,
+    plain_built$layout$panel_params[[1]]$y$limits
+  )
 })
 
 test_that("Marker annotation tracks reject invalid input", {

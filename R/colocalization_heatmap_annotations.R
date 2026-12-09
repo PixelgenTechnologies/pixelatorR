@@ -442,8 +442,10 @@
 
 #' Marker order used by a discrete heatmap axis
 #'
-#' Factor levels that never appear are dropped. A discrete ggplot scale does
-#' the same, and keeping them would shift the category bars off the dots.
+#' Character markers are sorted, matching a discrete ggplot scale, so the
+#' category bars do not move the dots. Factor levels keep their order, and
+#' levels that never appear are dropped. Keeping those unused levels would
+#' shift the bars off the dots.
 #'
 #' @param markers Marker values from the plot data.
 #'
@@ -455,7 +457,7 @@
     present <- as.character(markers)
     return(levels(markers)[levels(markers) %in% present])
   }
-  return(unique(as.character(markers)))
+  return(sort(unique(as.character(markers))))
 }
 
 #' Draw category bars beside a dot colocalization plot
