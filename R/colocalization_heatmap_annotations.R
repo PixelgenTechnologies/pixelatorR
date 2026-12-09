@@ -15,8 +15,9 @@
 #' @param call Environment used for error messages.
 #'
 #' @return \code{NULL} when no annotations were requested. Otherwise a list
-#' with the cleaned table, track names, category levels, colours, sides, and
-#' the missing-label colour.
+#' with the marker ids, the track table, track names, category levels,
+#' colours, sides, and the missing-label colour. Marker ids are kept separate
+#' from the track table so a track may be named \code{marker}.
 #'
 #' @noRd
 .normalize_marker_annotations <- function(
@@ -122,7 +123,7 @@
   }
 
   track_levels <- list()
-  cleaned <- list(marker = marker_values)
+  cleaned <- list()
   for (track in track_names) {
     column <- marker_annotations[[track]]
     parsed <- .annotation_track_values(column, track, call = call)
@@ -138,6 +139,7 @@
   )
 
   return(list(
+    markers = marker_values,
     data = tibble::as_tibble(cleaned),
     track_names = track_names,
     levels = track_levels,
@@ -328,7 +330,7 @@
   call = rlang::caller_env()
 ) {
   plotted <- unique(c(vertical_markers, horizontal_markers))
-  unused <- setdiff(spec$data$marker, plotted)
+  unused <- setdiff(spec$markers, plotted)
   if (length(unused) > 0) {
     cli::cli_warn(
       c(
@@ -340,7 +342,7 @@
       )
     )
   }
-  if (length(intersect(spec$data$marker, plotted)) == 0) {
+  if (length(intersect(spec$markers, plotted)) == 0) {
     cli::cli_warn(
       paste(
         "No markers in {.arg marker_annotations} match the heatmap.",
@@ -378,7 +380,7 @@
 #' @noRd
 .colors_with_missing <- function(spec, markers, call = rlang::caller_env()) {
   colors <- spec$colors
-  idx <- match(markers, spec$data$marker)
+  idx <- match(markers, spec$markers)
   for (track in spec$track_names) {
     values <- spec$data[[track]][idx]
     if (!any(is.na(values))) {
@@ -411,7 +413,7 @@
 #'
 #' @noRd
 .axis_annotation_frame <- function(markers, spec, colors) {
-  idx <- match(markers, spec$data$marker)
+  idx <- match(markers, spec$markers)
   columns <- lapply(spec$track_names, function(track) {
     values <- spec$data[[track]][idx]
     if ("missing" %in% names(colors[[track]])) {
@@ -477,6 +479,9 @@
 
 #' Marker order used by a discrete heatmap axis
 #'
+#' Factor levels that never appear are dropped. A discrete ggplot scale does
+#' the same, and keeping them would shift the category bars off the dots.
+#'
 #' @param markers Marker values from the plot data.
 #'
 #' @return Character vector of axis limits before any explicit reversal.
@@ -484,7 +489,8 @@
 #' @noRd
 .marker_axis_limits <- function(markers) {
   if (is.factor(markers)) {
-    return(levels(markers))
+    present <- as.character(markers)
+    return(levels(markers)[levels(markers) %in% present])
   }
   return(unique(as.character(markers)))
 }

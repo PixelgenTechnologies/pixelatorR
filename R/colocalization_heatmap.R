@@ -571,6 +571,16 @@ ColocalizationHeatmap <- function(
         ) |>
           distinct()
       }
+      if (!is.null(annotation_frames)) {
+        # A highlight can name a marker that this axis never contains when
+        # symmetrise is FALSE. Drop those rows so the discrete scales stay on
+        # the same markers as the category bars.
+        highlight_cells <- highlight_cells |>
+          filter(
+            as.character(!!sym(marker1_col)) %in% horizontal_markers,
+            as.character(!!sym(marker2_col)) %in% vertical_markers
+          )
+      }
       if (is.null(highlight_color_col)) {
         p <- p +
           geom_tile(
@@ -614,11 +624,25 @@ ColocalizationHeatmap <- function(
       }
     }
 
+    if (is.null(annotation_frames)) {
+      y_scale <- scale_y_discrete(limits = rev)
+      x_scale <- scale_x_discrete(position = "top")
+    } else {
+      # Lock the axes to the bar order. Highlight layers and unused factor
+      # levels would otherwise add markers the bars do not have.
+      y_scale <- scale_y_discrete(limits = vertical_markers, drop = FALSE)
+      x_scale <- scale_x_discrete(
+        limits = horizontal_markers,
+        position = "top",
+        drop = FALSE
+      )
+    }
+
     p <- p +
       geom_point(shape = 21) +
       scale_size(range = size_range) +
-      scale_y_discrete(limits = rev) +
-      scale_x_discrete(position = "top") +
+      y_scale +
+      x_scale +
       scale_fill_gradientn(colors = colors, limits = legend_range) +
       theme_bw() +
       theme(axis.text.x = element_text(angle = 45, hjust = 0))

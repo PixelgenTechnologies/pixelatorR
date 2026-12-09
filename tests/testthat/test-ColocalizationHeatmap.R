@@ -350,6 +350,60 @@ test_that("Marker annotation tracks work as expected", {
     ),
     "not in the heatmap"
   )
+
+  expect_equal(
+    pixelatorR:::.marker_axis_limits(
+      factor(c("M2", "M1", "M2"), levels = c("M0", "M1", "M2"))
+    ),
+    c("M1", "M2")
+  )
+
+  id_frames <- pixelatorR:::.marker_annotation_frames(
+    pixelatorR:::.normalize_marker_annotations(
+      marker_annotations = tibble(
+        id = markers,
+        marker = c("receptor", "kinase", "adhesion")
+      ),
+      annotation_marker_col = "id",
+      annotation_side = NULL,
+      annotation_colors = NULL,
+      missing_annotation_color = "grey80",
+      annotations_requested = FALSE
+    ),
+    vertical_markers = c("M2", "M1", "M3"),
+    horizontal_markers = markers
+  )
+  expect_equal(
+    id_frames$horizontal,
+    structure(
+      list(marker = structure(
+        1:3,
+        levels = c("receptor", "kinase", "adhesion"),
+        class = "factor"
+      )),
+      class = "data.frame",
+      row.names = c("M1", "M2", "M3")
+    )
+  )
+  expect_equal(rownames(id_frames$vertical), c("M2", "M1", "M3"))
+
+  marked <- factor(markers, levels = c("M0", "M1", "M2", "M3"))
+  dca_extra_level <- tidyr::expand_grid(marker_1 = marked, marker_2 = marked) |>
+    filter(as.character(marker_1) > as.character(marker_2)) |>
+    mutate(estimate = c(-1, 0.5, 1.5), p_adj = c(0.2, 0.01, 0.4))
+  p_extra <- ColocalizationHeatmap(
+    dca_extra_level,
+    type = "dots",
+    marker_annotations = ann,
+    cluster_rows = FALSE,
+    cluster_cols = FALSE,
+    symmetrise = FALSE,
+    highlight_pairs = tibble(marker_1 = "M1", marker_2 = "M3")
+  )
+  expect_equal(p_extra[[1]]$scales$get_scales("x")$limits, c("M2", "M3"))
+  expect_equal(p_extra[[2]]$scales$get_scales("x")$limits, c("M2", "M3"))
+  expect_equal(p_extra[[2]]$scales$get_scales("y")$limits, c("M2", "M1"))
+  expect_equal(p_extra[[3]]$scales$get_scales("y")$limits, c("M2", "M1"))
 })
 
 test_that("Marker annotation tracks reject invalid input", {
