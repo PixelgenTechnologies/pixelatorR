@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+- Soft-deprecated `DifferentialProximityAnalysis.data.frame()` and Seurat
+  `method = "legacy"` (same long-table Wilcoxon path). Prefer a Seurat object
+  with the default `method = "seurat"`.
+
 ### Fixed
 
 - `DensityScatterPlot(..., margin_density = TRUE)` now uses
