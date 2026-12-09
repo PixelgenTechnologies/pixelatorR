@@ -505,20 +505,38 @@
   plots <- c(plots, list(.annotation_swatches(frames$track_names, frames$colors)))
 
   n_tracks <- length(frames$track_names)
+  swatch_width <- .annotation_swatch_width(frames$track_names, frames$colors)
   if (!is.null(frames$horizontal) && !is.null(frames$vertical)) {
     design <- "A##\nBCD"
-    widths <- c(10, max(1.6, 1.1 * n_tracks), 3.6)
+    widths <- c(10, max(1.6, 1.1 * n_tracks), swatch_width)
     heights <- c(max(1.2, 0.7 * n_tracks), 10)
   } else if (!is.null(frames$horizontal)) {
     design <- "A#\nBC"
-    widths <- c(10, 3.6)
+    widths <- c(10, swatch_width)
     heights <- c(max(1.2, 0.7 * n_tracks), 10)
   } else {
     design <- "ABC"
-    widths <- c(10, max(1.6, 1.1 * n_tracks), 3.6)
+    widths <- c(10, max(1.6, 1.1 * n_tracks), swatch_width)
     heights <- 10
   }
   return(wrap_plots(plots, design = design, widths = widths, heights = heights))
+}
+
+#' Relative width of the swatch column
+#'
+#' The swatch text is drawn at a fixed size inside its panel. A long category
+#' name needs a wider column, or the panel clips it.
+#'
+#' @param track_names Track columns, in table order.
+#' @param colors Named colour vectors.
+#'
+#' @return Width relative to the 10-unit dot panel.
+#'
+#' @noRd
+.annotation_swatch_width <- function(track_names, colors) {
+  labels <- c(track_names, unlist(lapply(colors, names), use.names = FALSE))
+  longest <- max(nchar(labels), 1L)
+  return(max(3.2, 0.14 * longest + 0.8))
 }
 
 #' Category bars for one axis
@@ -609,13 +627,16 @@
   })
   swatches <- do.call(rbind, rows)
   swatches$track <- factor(swatches$track, levels = track_names)
+  # geom_text size is absolute, so the scale has to leave a data-unit span
+  # that matches the wider swatch column from .annotation_swatch_width().
+  text_span <- 0.5 * max(nchar(swatches$label), 1L)
   return(
     ggplot(swatches, aes(x = 1, y = y, fill = fill)) +
       geom_tile(width = 0.75, height = 0.75, color = "white") +
       geom_text(aes(x = 2, label = label), hjust = 0, size = 3) +
       facet_wrap(~track, ncol = 1, scales = "free_y") +
       scale_fill_identity() +
-      scale_x_continuous(limits = c(0.3, 6), expand = c(0, 0)) +
+      scale_x_continuous(limits = c(0.3, 2 + text_span), expand = c(0, 0)) +
       theme_void() +
       theme(
         strip.text = element_text(size = 8, hjust = 0),

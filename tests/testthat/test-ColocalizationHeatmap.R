@@ -319,6 +319,21 @@ test_that("Marker annotation tracks work as expected", {
     compartment$label[order(compartment$y, decreasing = TRUE)],
     c("membrane", "receptor", "cytosol")
   )
+
+  p_long <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    marker_annotations = tibble(
+      marker = markers,
+      protein_class = c("receptor tyrosine kinase", "kinase", "adhesion")
+    ),
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  expect_gt(
+    p_long[[4]]$scales$get_scales("x")$limits[2],
+    p[[4]]$scales$get_scales("x")$limits[2]
+  )
 })
 
 test_that("Marker annotation tracks reject invalid input", {
