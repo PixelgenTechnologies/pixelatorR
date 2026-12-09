@@ -1,50 +1,29 @@
 #' Normalise user-supplied marker categories
 #'
-#' Checks the annotation table and resolves one colour per category. The
-#' package does not know where the categories came from.
+#' Checks the annotation table. The package does not know where the
+#' categories came from. Colours are resolved later, from the markers that
+#' are actually drawn.
 #'
 #' @param marker_annotations Data frame with a marker column and one column per
-#' category track, or \code{NULL}.
+#' category track.
 #' @param annotation_marker_col Column that identifies markers.
 #' @param annotation_side Axes to annotate. \code{NULL} means the caller left
 #' the argument unset.
-#' @param annotation_colors Optional named list of category colours.
-#' @param missing_annotation_color Colour for markers without a label.
-#' @param annotations_requested Whether the caller set an annotation argument
-#' besides the table.
 #' @param call Environment used for error messages.
 #'
-#' @return \code{NULL} when no annotations were requested. Otherwise a list
-#' with the marker ids, the track table, track names, category levels,
-#' colours, sides, and the missing-label colour. Marker ids are kept separate
-#' from the track table so a track may be named \code{marker}.
+#' @return A list with marker ids, track values, level order, and sides.
+#' Marker ids are kept separate from the track values so a track may be
+#' named \code{marker}.
 #'
 #' @noRd
 .normalize_marker_annotations <- function(
   marker_annotations,
   annotation_marker_col,
   annotation_side,
-  annotation_colors,
-  missing_annotation_color,
-  annotations_requested,
   call = rlang::caller_env()
 ) {
-  if (is.null(marker_annotations)) {
-    if (isTRUE(annotations_requested)) {
-      cli::cli_abort(
-        c(
-          "x" = "{.arg marker_annotations} is required when annotation settings are provided.",
-          "i" = "Pass a data frame with a marker column and one column per category track."
-        ),
-        call = call
-      )
-    }
-    return(NULL)
-  }
-
   assert_class(marker_annotations, "data.frame", call = call)
   assert_single_value(annotation_marker_col, type = "string", call = call)
-  assert_valid_color(missing_annotation_color, n = 1, call = call)
   if (is.null(annotation_side)) {
     annotation_side <- c("row", "column")
   }
@@ -122,30 +101,24 @@
     )
   }
 
-  track_levels <- list()
-  cleaned <- list()
+  values <- list()
+  level_order <- list()
   for (track in track_names) {
-    column <- marker_annotations[[track]]
-    parsed <- .annotation_track_values(column, track, call = call)
-    track_levels[[track]] <- parsed$levels
-    cleaned[[track]] <- parsed$values
+    parsed <- .annotation_track_values(
+      marker_annotations[[track]],
+      track,
+      call = call
+    )
+    values[[track]] <- parsed$values
+    level_order[[track]] <- parsed$levels
   }
-
-  colors <- .resolve_annotation_colors(
-    levels = track_levels,
-    annotation_colors = annotation_colors,
-    track_names = track_names,
-    call = call
-  )
 
   return(list(
     markers = marker_values,
-    data = tibble::as_tibble(cleaned),
+    values = values,
+    level_order = level_order,
     track_names = track_names,
-    levels = track_levels,
-    colors = colors,
-    sides = annotation_side,
-    missing_annotation_color = missing_annotation_color
+    sides = annotation_side
   ))
 }
 
@@ -160,15 +133,13 @@
 #'
 #' @noRd
 .annotation_track_values <- function(column, track, call = rlang::caller_env()) {
-  if (is.logical(column)) {
-    column <- ifelse(is.na(column), NA_character_, ifelse(column, "TRUE", "FALSE"))
-  }
   if (is.factor(column)) {
     track_levels <- levels(column)
     present <- unique(as.character(column[!is.na(column)]))
     track_levels <- track_levels[track_levels %in% present]
     column <- as.character(column)
-  } else if (is.character(column)) {
+  } else if (is.character(column) || is.logical(column)) {
+    column <- as.character(column)
     track_levels <- unique(column[!is.na(column)])
   } else {
     cli::cli_abort(
@@ -191,132 +162,16 @@
   return(list(values = column, levels = track_levels))
 }
 
-#' Colours for category tracks
-#'
-#' @param n Number of colours.
-#' @param offset How many palette entries to skip so neighbouring tracks differ.
-#'
-#' @return A character vector of colour values.
-#'
-#' @noRd
-.annotation_track_colors <- function(n, offset = 0L) {
-  palette <- c(
-    "#496389", "#E05573", "#4D988D", "#BF9871", "#1F395F",
-    "#1B9E8A", "#25C6F2", "#E24B7E", "#AA498D", "#FFC950",
-    "#8197BD", "#D887A0", "#D8BA98", "#637EA5", "#C86584",
-    "#E2A489", "#526C92", "#E19DB0", "#7E9EA3", "#C89433"
-  )
-  if (n > length(palette)) {
-    palette <- c(palette, grDevices::hcl.colors(n, "Dark 3"))
-  }
-  if (n == 0) {
-    return(character())
-  }
-  offset <- as.integer(offset) %% length(palette)
-  if (offset > 0) {
-    palette <- c(
-      palette[(offset + 1L):length(palette)],
-      palette[seq_len(offset)]
-    )
-  }
-  return(palette[seq_len(n)])
-}
-
-#' Resolve category colours for each track
-#'
-#' @param levels Named list of category levels.
-#' @param annotation_colors Optional named list of user colours.
-#' @param track_names Track columns, in table order.
-#' @param call Environment used for error messages.
-#'
-#' @return A named list of named colour vectors.
-#'
-#' @noRd
-.resolve_annotation_colors <- function(
-  levels,
-  annotation_colors,
-  track_names,
-  call = rlang::caller_env()
-) {
-  if (!is.null(annotation_colors)) {
-    assert_class(annotation_colors, "list", call = call)
-    color_names <- names(annotation_colors)
-    if (is.null(color_names) || any(!nzchar(color_names))) {
-      cli::cli_abort(
-        "{.arg annotation_colors} must be a named list, with one entry per track.",
-        call = call
-      )
-    }
-    unknown <- setdiff(color_names, track_names)
-    if (length(unknown) > 0) {
-      cli::cli_abort(
-        c(
-          "x" = "{.arg annotation_colors} has no matching track for {.val {unknown}}.",
-          "i" = "Track columns are {.val {track_names}}."
-        ),
-        call = call
-      )
-    }
-  }
-
-  colors <- list()
-  offset <- 0L
-  for (track in track_names) {
-    track_levels <- levels[[track]]
-    user_colors <- if (is.null(annotation_colors)) NULL else annotation_colors[[track]]
-    if (is.null(user_colors)) {
-      palette <- .annotation_track_colors(length(track_levels), offset)
-      names(palette) <- track_levels
-      colors[[track]] <- palette
-    } else {
-      assert_valid_color(user_colors, n = 1, arg = "annotation_colors", call = call)
-      unnamed <- is.null(names(user_colors)) || all(!nzchar(names(user_colors)))
-      if (unnamed) {
-        if (length(user_colors) != length(track_levels)) {
-          cli::cli_abort(
-            c(
-              "x" = paste(
-                "Track {.val {track}} needs {length(track_levels)} colours",
-                "in {.arg annotation_colors}, one per category."
-              ),
-              "i" = "Categories: {.val {track_levels}}."
-            ),
-            call = call
-          )
-        }
-        names(user_colors) <- track_levels
-      } else {
-        missing_levels <- setdiff(track_levels, names(user_colors))
-        if (length(missing_levels) > 0) {
-          cli::cli_abort(
-            c(
-              "x" = paste(
-                "{.arg annotation_colors} is missing colours for",
-                "{.val {track}} categor{?y/ies}: {.val {missing_levels}}."
-              )
-            ),
-            call = call
-          )
-        }
-        user_colors <- user_colors[track_levels]
-      }
-      colors[[track]] <- user_colors
-    }
-    offset <- offset + length(track_levels)
-  }
-  return(colors)
-}
-
 #' Build axis annotation tables
 #'
-#' Markers that are missing from the table, or have \code{NA} in a track, are
-#' labelled \code{"missing"}. Only the axes selected for annotation decide
-#' whether that placeholder is needed. Annotation markers that are not on
-#' either axis are ignored.
+#' Category levels come from markers on the axes that are drawn. A label that
+#' exists only on a hidden axis is left out of the legend. Markers absent from
+#' the heatmap are ignored. Markers with no label are drawn in grey.
 #'
 #' @param spec Output of \code{.normalize_marker_annotations()}.
 #' @param vertical_markers Marker order on the vertical axis.
 #' @param horizontal_markers Marker order on the horizontal axis.
+#' @param annotation_colors Optional named list of named colour vectors.
 #' @param call Environment used for error messages.
 #'
 #' @return A list with \code{vertical} and \code{horizontal} data frames (or
@@ -328,6 +183,7 @@
   spec,
   vertical_markers,
   horizontal_markers,
+  annotation_colors = NULL,
   call = rlang::caller_env()
 ) {
   on_heatmap <- unique(c(vertical_markers, horizontal_markers))
@@ -339,6 +195,7 @@
     drawn <- c(drawn, horizontal_markers)
   }
   drawn <- unique(drawn)
+
   unused <- setdiff(spec$markers, on_heatmap)
   if (length(unused) > 0) {
     cli::cli_warn(
@@ -354,20 +211,21 @@
   if (length(intersect(spec$markers, drawn)) == 0) {
     cli::cli_warn(
       paste(
-        "No markers in {.arg marker_annotations} match the heatmap.",
+        "No markers in {.arg marker_annotations} match the annotated axes.",
         "Category bars will be shown as missing."
       )
     )
   }
 
-  colors <- .colors_with_missing(spec, drawn, call = call)
+  shown <- .annotation_levels_shown(spec, drawn, call = call)
+  colors <- .resolve_annotation_colors(shown, annotation_colors, call = call)
   vertical <- NULL
   horizontal <- NULL
   if ("row" %in% spec$sides) {
-    vertical <- .axis_annotation_frame(vertical_markers, spec, colors)
+    vertical <- .axis_annotation_frame(vertical_markers, spec, shown)
   }
   if ("column" %in% spec$sides) {
-    horizontal <- .axis_annotation_frame(horizontal_markers, spec, colors)
+    horizontal <- .axis_annotation_frame(horizontal_markers, spec, shown)
   }
   return(list(
     vertical = vertical,
@@ -378,36 +236,115 @@
   ))
 }
 
-#' Add a missing-label colour where an axis has unlabelled markers
+#' Category levels visible on the annotated axes
 #'
 #' @param spec Output of \code{.normalize_marker_annotations()}.
-#' @param markers Markers on the axes that are actually annotated.
+#' @param markers Markers on the axes that are annotated.
 #' @param call Environment used for error messages.
 #'
-#' @return The colour list, with a \code{missing} entry on tracks that need it.
+#' @return A named list of category levels, with \code{missing} appended when
+#' a drawn marker has no label.
 #'
 #' @noRd
-.colors_with_missing <- function(spec, markers, call = rlang::caller_env()) {
-  colors <- spec$colors
+.annotation_levels_shown <- function(spec, markers, call = rlang::caller_env()) {
   idx <- match(markers, spec$markers)
+  shown <- list()
   for (track in spec$track_names) {
-    values <- spec$data[[track]][idx]
-    if (!any(is.na(values))) {
-      next
+    values <- spec$values[[track]][idx]
+    present <- unique(values[!is.na(values)])
+    levels <- spec$level_order[[track]]
+    levels <- levels[levels %in% present]
+    if (any(is.na(values))) {
+      if ("missing" %in% levels) {
+        cli::cli_abort(
+          c(
+            "x" = "Track {.val {track}} already uses the category {.val missing}.",
+            "i" = "Rename that category so markers without a label can be shown as missing."
+          ),
+          call = call
+        )
+      }
+      levels <- c(levels, "missing")
     }
-    if ("missing" %in% spec$levels[[track]]) {
+    shown[[track]] <- levels
+  }
+  return(shown)
+}
+
+#' Resolve category colours for the levels that are drawn
+#'
+#' @param levels Named list of category levels, including \code{missing}.
+#' @param annotation_colors Optional named list of named colour vectors.
+#' @param call Environment used for error messages.
+#'
+#' @return A named list of named colour vectors.
+#'
+#' @noRd
+.resolve_annotation_colors <- function(
+  levels,
+  annotation_colors,
+  call = rlang::caller_env()
+) {
+  if (!is.null(annotation_colors)) {
+    assert_class(annotation_colors, "list", call = call)
+    color_names <- names(annotation_colors)
+    if (is.null(color_names) || any(!nzchar(color_names))) {
+      cli::cli_abort(
+        "{.arg annotation_colors} must be a named list, with one entry per track.",
+        call = call
+      )
+    }
+    unknown <- setdiff(color_names, names(levels))
+    if (length(unknown) > 0) {
       cli::cli_abort(
         c(
-          "x" = "Track {.val {track}} already uses the category {.val missing}.",
-          "i" = "Rename that category so markers without a label can be shown as missing."
+          "x" = "{.arg annotation_colors} has no matching track for {.val {unknown}}.",
+          "i" = "Track columns are {.val {names(levels)}}."
         ),
         call = call
       )
     }
-    colors[[track]] <- c(
-      colors[[track]],
-      stats::setNames(spec$missing_annotation_color, "missing")
-    )
+  }
+
+  palette <- c(
+    "#496389", "#E05573", "#4D988D", "#BF9871",
+    "#1B9E8A", "#E24B7E", "#1F395F", "#FFC950"
+  )
+  colors <- list()
+  start <- 0L
+  for (track in names(levels)) {
+    named_levels <- setdiff(levels[[track]], "missing")
+    user_colors <- if (is.null(annotation_colors)) NULL else annotation_colors[[track]]
+    if (is.null(user_colors)) {
+      idx <- (seq_along(named_levels) + start - 1L) %% length(palette) + 1L
+      track_colors <- stats::setNames(palette[idx], named_levels)
+      start <- start + length(named_levels)
+    } else {
+      if (is.null(names(user_colors)) || any(!nzchar(names(user_colors)))) {
+        cli::cli_abort(
+          "Colours in {.arg annotation_colors} must be named by category.",
+          call = call
+        )
+      }
+      assert_valid_color(user_colors, n = 1, arg = "annotation_colors", call = call)
+      missing_levels <- setdiff(named_levels, names(user_colors))
+      if (length(missing_levels) > 0) {
+        cli::cli_abort(
+          c(
+            "x" = paste(
+              "{.arg annotation_colors} is missing colours for",
+              "{.val {track}} categor{?y/ies}: {.val {missing_levels}}."
+            )
+          ),
+          call = call
+        )
+      }
+      track_colors <- user_colors[named_levels]
+    }
+    if ("missing" %in% levels[[track]]) {
+      track_colors <- c(track_colors, stats::setNames("grey80", "missing"))
+    }
+    colors[[track]] <- track_colors
   }
   return(colors)
 }
@@ -416,19 +353,17 @@
 #'
 #' @param markers Marker order on the axis.
 #' @param spec Output of \code{.normalize_marker_annotations()}.
-#' @param colors Colour list, including \code{missing} where needed.
+#' @param shown Category levels for each track, including \code{missing}.
 #'
 #' @return A data frame with one column per track and marker row names.
 #'
 #' @noRd
-.axis_annotation_frame <- function(markers, spec, colors) {
+.axis_annotation_frame <- function(markers, spec, shown) {
   idx <- match(markers, spec$markers)
   columns <- lapply(spec$track_names, function(track) {
-    values <- spec$data[[track]][idx]
-    if ("missing" %in% names(colors[[track]])) {
-      values[is.na(values)] <- "missing"
-    }
-    return(factor(values, levels = names(colors[[track]])))
+    values <- spec$values[[track]][idx]
+    values[is.na(values)] <- "missing"
+    return(factor(values, levels = shown[[track]]))
   })
   frame <- as.data.frame(columns, stringsAsFactors = FALSE, check.names = FALSE)
   colnames(frame) <- spec$track_names
@@ -451,7 +386,6 @@
   if (is.null(frames)) {
     return(list())
   }
-  # pheatmap reverses these columns, so the first track sits next to the heatmap.
   args <- list(annotation_colors = frames$colors)
   if (!is.null(frames$vertical)) {
     args$annotation_row <- frames$vertical
@@ -506,8 +440,10 @@
 
 #' Draw category bars beside a dot colocalization plot
 #'
-#' The dot layer is unchanged. Bars use the same discrete marker order, and
-#' the first track sits closest to the dots.
+#' One plot holds every column track and one holds every row track. Category
+#' colours are a swatch plot. The dot plot keeps its own size and colour
+#' legends, placed along the bottom so they do not sit between the dots and
+#' the bars.
 #'
 #' @param p Dot plot.
 #' @param frames Output of \code{.marker_annotation_frames()}.
@@ -517,277 +453,149 @@
 #' @return A \code{patchwork} object.
 #'
 #' @noRd
-.compose_colocalization_dot_annotations <- function(
+.compose_dot_annotations <- function(
   p,
   frames,
   horizontal_levels,
   vertical_levels
 ) {
-  column_plots <- list()
-  if ("column" %in% frames$sides) {
-    column_plots <- lapply(rev(frames$track_names), function(track) {
-      .column_annotation_plot(
-        track = track,
-        markers = horizontal_levels,
-        labels = as.character(frames$horizontal[[track]]),
-        colors = frames$colors[[track]]
-      )
-    })
-  }
-
-  row_plots <- list()
-  if ("row" %in% frames$sides) {
-    row_plots <- lapply(frames$track_names, function(track) {
-      .row_annotation_plot(
-        track = track,
-        markers = vertical_levels,
-        labels = as.character(frames$vertical[[track]]),
-        colors = frames$colors[[track]]
-      )
-    })
-  }
-
-  legend_plot <- .annotation_legend_stack(p, frames$track_names, frames$colors)
   p <- p +
     theme(
-      legend.position = "none",
+      legend.position = "bottom",
       plot.margin = ggplot2::margin(0, 0, 0, 0)
     )
+  plots <- list()
+  if (!is.null(frames$horizontal)) {
+    plots <- c(plots, list(.annotation_bars(
+      frame = frames$horizontal,
+      markers = horizontal_levels,
+      colors = frames$colors,
+      direction = "column"
+    )))
+  }
+  plots <- c(plots, list(p))
+  if (!is.null(frames$vertical)) {
+    plots <- c(plots, list(.annotation_bars(
+      frame = frames$vertical,
+      markers = vertical_levels,
+      colors = frames$colors,
+      direction = "row"
+    )))
+  }
+  plots <- c(plots, list(.annotation_swatches(frames$track_names, frames$colors)))
 
-  plots <- c(column_plots, list(p), row_plots, list(legend_plot))
-  design <- .annotation_layout_design(
-    n_column = length(column_plots),
-    n_row = length(row_plots)
-  )
-  widths <- c(10, rep(1.25, length(row_plots)), 4.2)
-  heights <- c(rep(0.7, length(column_plots)), 10)
+  n_tracks <- length(frames$track_names)
+  if (!is.null(frames$horizontal) && !is.null(frames$vertical)) {
+    design <- "A##\nBCD"
+    widths <- c(10, max(1.6, 1.1 * n_tracks), 3.6)
+    heights <- c(max(1.2, 0.7 * n_tracks), 10)
+  } else if (!is.null(frames$horizontal)) {
+    design <- "A#\nBC"
+    widths <- c(10, 3.6)
+    heights <- c(max(1.2, 0.7 * n_tracks), 10)
+  } else {
+    design <- "ABC"
+    widths <- c(10, max(1.6, 1.1 * n_tracks), 3.6)
+    heights <- 10
+  }
   return(wrap_plots(plots, design = design, widths = widths, heights = heights))
 }
 
-#' Patchwork design for dot-plot category bars
+#' Category bars for one axis
 #'
-#' Areas are lettered in plot order: column bars, the dot plot, row bars, then
-#' the legends. \code{#} leaves a cell empty so column bars stay above the dots.
-#' The legend area repeats down the right-hand column so it keeps the full
-#' plot height.
+#' The first track is the first discrete level, which ggplot draws closest to
+#' the dot panel: at the bottom of a column bar and at the left of a row bar.
 #'
-#' @param n_column Number of horizontal annotation bars.
-#' @param n_row Number of vertical annotation bars.
-#'
-#' @return A design string for \code{wrap_plots()}.
-#'
-#' @noRd
-.annotation_layout_design <- function(n_column, n_row) {
-  n_plots <- n_column + 1L + n_row + 1L
-  area <- LETTERS[seq_len(n_plots)]
-  n_layout_rows <- n_column + 1L
-  n_layout_cols <- 1L + n_row + 1L
-  design <- matrix("#", nrow = n_layout_rows, ncol = n_layout_cols)
-  plot_i <- 1L
-  if (n_column > 0) {
-    for (i in seq_len(n_column)) {
-      design[i, 1] <- area[plot_i]
-      plot_i <- plot_i + 1L
-    }
-  }
-  design[n_layout_rows, 1] <- area[plot_i]
-  plot_i <- plot_i + 1L
-  if (n_row > 0) {
-    for (j in seq_len(n_row)) {
-      design[n_layout_rows, 1L + j] <- area[plot_i]
-      plot_i <- plot_i + 1L
-    }
-  }
-  # The legend uses the full height. Limiting it to the dot row lets category
-  # keys draw over the size legend when column bars shorten that row.
-  design[, n_layout_cols] <- area[plot_i]
-  rows <- apply(design, 1, paste, collapse = "")
-  return(paste(rows, collapse = "\n"))
-}
-
-#' Horizontal category bar
-#'
-#' @param track Track name.
-#' @param markers Horizontal marker order.
-#' @param labels Category label for each marker.
-#' @param colors Named colours for the track.
+#' @param frame Annotation data frame for this axis.
+#' @param markers Marker order on the axis.
+#' @param colors Named colour vectors, including \code{missing} where used.
+#' @param direction \code{"column"} for the horizontal axis, \code{"row"} for
+#' the vertical axis.
 #'
 #' @return A \code{ggplot} object.
 #'
 #' @noRd
-.column_annotation_plot <- function(track, markers, labels, colors) {
-  plot_data <- data.frame(
-    marker = factor(markers, levels = markers),
-    track = track,
-    fill = unname(colors[labels]),
-    stringsAsFactors = FALSE
-  )
+.annotation_bars <- function(frame, markers, colors, direction) {
+  rows <- lapply(colnames(frame), function(track) {
+    labels <- as.character(frame[[track]])
+    data.frame(
+      marker = factor(markers, levels = markers),
+      track = track,
+      fill = unname(colors[[track]][labels]),
+      stringsAsFactors = FALSE
+    )
+  })
+  plot_data <- do.call(rbind, rows)
+  plot_data$track <- factor(plot_data$track, levels = colnames(frame))
+  base <- ggplot(plot_data, aes(fill = fill)) +
+    geom_tile(color = "white", linewidth = 0.2) +
+    scale_fill_identity() +
+    theme_bw() +
+    theme(
+      panel.grid = element_blank(),
+      panel.border = element_blank(),
+      axis.ticks = element_blank(),
+      axis.title = element_blank(),
+      legend.position = "none"
+    )
+  if (direction == "column") {
+    return(
+      base +
+        aes(marker, track) +
+        scale_x_discrete(limits = markers, drop = FALSE) +
+        scale_y_discrete(limits = colnames(frame), drop = FALSE) +
+        theme(
+          axis.text.x = element_blank(),
+          axis.text.y = element_text(size = 8),
+          plot.margin = ggplot2::margin(1, 0, 1, 0)
+        )
+    )
+  }
   return(
-    ggplot(plot_data, aes(marker, track, fill = fill)) +
-      geom_tile(width = 1, height = 1, color = "white", linewidth = 0.2) +
-      scale_fill_identity() +
-      scale_x_discrete(limits = markers, drop = FALSE) +
-      scale_y_discrete(limits = track, labels = track, drop = FALSE) +
-      theme_bw() +
-      theme(
-        panel.grid = element_blank(),
-        panel.border = element_blank(),
-        axis.ticks = element_blank(),
-        axis.text.x = element_blank(),
-        axis.title = element_blank(),
-        axis.text.y = element_text(size = 8),
-        legend.position = "none",
-        plot.margin = ggplot2::margin(1, 0, 1, 0)
-      )
-  )
-}
-
-#' Vertical category bar
-#'
-#' @param track Track name.
-#' @param markers Vertical marker order.
-#' @param labels Category label for each marker.
-#' @param colors Named colours for the track.
-#'
-#' @return A \code{ggplot} object.
-#'
-#' @noRd
-.row_annotation_plot <- function(track, markers, labels, colors) {
-  plot_data <- data.frame(
-    marker = factor(markers, levels = markers),
-    track = track,
-    fill = unname(colors[labels]),
-    stringsAsFactors = FALSE
-  )
-  return(
-    ggplot(plot_data, aes(track, marker, fill = fill)) +
-      geom_tile(width = 1, height = 1, color = "white", linewidth = 0.2) +
-      scale_fill_identity() +
+    base +
+      aes(track, marker) +
       scale_y_discrete(limits = markers, drop = FALSE) +
-      scale_x_discrete(limits = track, labels = track, drop = FALSE) +
-      theme_bw() +
+      scale_x_discrete(limits = colnames(frame), drop = FALSE) +
       theme(
-        panel.grid = element_blank(),
-        panel.border = element_blank(),
-        axis.ticks = element_blank(),
         axis.text.y = element_blank(),
-        axis.title = element_blank(),
         axis.text.x = element_text(size = 7, angle = 90, hjust = 1, vjust = 0.5),
-        legend.position = "none",
         plot.margin = ggplot2::margin(0, 1, 2, 1)
       )
   )
 }
 
-#' Compact theme for category and dot-plot legends
+#' Swatch list for category colours
 #'
-#' @return A \code{theme} object.
-#'
-#' @noRd
-.annotation_legend_theme <- function() {
-  return(theme(
-    legend.position = "right",
-    legend.key.size = grid::unit(0.32, "cm"),
-    legend.key.height = grid::unit(0.32, "cm"),
-    legend.key.width = grid::unit(0.32, "cm"),
-    legend.text = element_text(size = 8),
-    legend.title = element_text(size = 9),
-    legend.margin = ggplot2::margin(0, 0, 0, 0),
-    legend.spacing.y = grid::unit(0, "pt")
-  ))
-}
-
-#' Stack category legends with the dot-plot legends
-#'
-#' Legends keep their own height and sit at the top of the legend column.
-#' Giving each legend an equal slice of that column makes the keys draw on
-#' top of one another once several tracks are shown.
-#'
-#' @param dot_plot Dot plot that still has its legends.
-#' @param track_names Track columns.
+#' @param track_names Track columns, in table order.
 #' @param colors Named colour vectors, including \code{missing} where used.
 #'
-#' @return A \code{patchwork} wrapping of the stacked legends.
+#' @return A \code{ggplot} object.
 #'
 #' @noRd
-.annotation_legend_stack <- function(dot_plot, track_names, colors) {
-  legend_theme <- .annotation_legend_theme()
-  track_grobs <- lapply(track_names, function(track) {
-    values <- factor(names(colors[[track]]), levels = names(colors[[track]]))
-    legend_plot <- ggplot(data.frame(value = values), aes(value, fill = value)) +
-      geom_bar() +
-      scale_fill_manual(values = colors[[track]], name = track, drop = FALSE) +
-      theme_void() +
-      legend_theme
-    return(.guide_box_grob(legend_plot))
-  })
-  grobs <- c(track_grobs, list(.guide_box_grob(dot_plot + legend_theme)))
-  grobs <- grobs[!vapply(grobs, is.null, logical(1))]
-  if (length(grobs) == 0) {
-    return(plot_spacer())
-  }
-  return(wrap_elements(full = .stack_guide_grobs(grobs)))
-}
-
-#' Place legend grobs in one column at their natural height
-#'
-#' A grid layout scales every row when the legends are taller than the
-#' column, which makes the keys draw over the next title. These viewports
-#' keep each legend at its own height and clip only what falls below the column.
-#'
-#' @param grobs Legend grobs, from top to bottom.
-#'
-#' @return A \code{grob} that is top-aligned and clipped to its viewport.
-#'
-#' @noRd
-.stack_guide_grobs <- function(grobs) {
-  # Resolve heights in centimetres here. Leaving them as grobHeight units
-  # makes the viewport shorter than the legend it holds, so the next title
-  # is drawn on top of the previous key.
-  heights_cm <- vapply(grobs, function(grob) {
-    grid::convertHeight(grid::grobHeight(grob), "cm", valueOnly = TRUE)
-  }, numeric(1))
-  offset_cm <- 0
-  children <- vector("list", length(grobs))
-  for (i in seq_along(grobs)) {
-    children[[i]] <- grid::grobTree(
-      grobs[[i]],
-      vp = grid::viewport(
-        x = 0,
-        y = grid::unit(1, "npc") - grid::unit(offset_cm, "cm"),
-        just = c("left", "top"),
-        height = grid::unit(heights_cm[[i]], "cm"),
-        width = grid::unit(1, "npc"),
-        clip = "on"
-      )
+.annotation_swatches <- function(track_names, colors) {
+  rows <- lapply(track_names, function(track) {
+    labels <- names(colors[[track]])
+    data.frame(
+      track = track,
+      label = factor(labels, levels = rev(labels)),
+      fill = unname(colors[[track]]),
+      stringsAsFactors = FALSE
     )
-    offset_cm <- offset_cm + heights_cm[[i]]
-  }
-  return(grid::grobTree(
-    children = do.call(grid::gList, children),
-    vp = grid::viewport(clip = "on")
-  ))
-}
-
-#' Extract the legend grob from a ggplot
-#'
-#' @param p A \code{ggplot} object.
-#'
-#' @return The legend grob, or \code{NULL} when the plot has no legend.
-#'
-#' @noRd
-.guide_box_grob <- function(p) {
-  built <- ggplot2::ggplot_gtable(ggplot2::ggplot_build(p))
-  grob_names <- vapply(built$grobs, function(grob) grob$name, character(1))
-  idx <- which(grob_names == "guide-box")
-  if (length(idx) == 0) {
-    idx <- which(startsWith(grob_names, "guide-box"))
-  }
-  idx <- idx[vapply(idx, function(i) {
-    !inherits(built$grobs[[i]], "zeroGrob")
-  }, logical(1))]
-  if (length(idx) == 0) {
-    return(NULL)
-  }
-  return(built$grobs[[idx[1]]])
+  })
+  swatches <- do.call(rbind, rows)
+  swatches$track <- factor(swatches$track, levels = track_names)
+  return(
+    ggplot(swatches, aes(x = 1, y = label, fill = fill)) +
+      geom_tile(width = 0.75, height = 0.75, color = "white") +
+      geom_text(aes(x = 2, label = label), hjust = 0, size = 3) +
+      facet_wrap(~track, ncol = 1, scales = "free_y") +
+      scale_fill_identity() +
+      scale_x_continuous(limits = c(0.3, 6), expand = c(0, 0)) +
+      theme_void() +
+      theme(
+        strip.text = element_text(size = 8, hjust = 0),
+        panel.spacing.y = grid::unit(4, "pt"),
+        plot.margin = ggplot2::margin(4, 4, 4, 4)
+      )
+  )
 }

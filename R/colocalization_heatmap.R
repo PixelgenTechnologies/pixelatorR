@@ -71,7 +71,7 @@
 #' column, named by \code{annotation_marker_col}, holds marker names. Each
 #' other column is a category track (for example protein class). A marker has
 #' one label per track. At most 6 tracks are allowed. Markers with no label,
-#' and markers absent from the table, are drawn as missing. The categories
+#' and markers absent from the table, are drawn in grey. The categories
 #' are drawn on the plot; \code{return_plot_data = TRUE} still checks the
 #' table and returns the heatmap data without them.
 #' @param annotation_marker_col Column in \code{marker_annotations} that holds
@@ -79,10 +79,9 @@
 #' @param annotation_side Which axes to annotate: \code{"row"} for the vertical
 #' marker axis, \code{"column"} for the horizontal marker axis, or both.
 #' @param annotation_colors Optional named list of colours, one entry per track.
-#' Names are track columns. Each entry is a named vector of category colours,
-#' or an unnamed vector in category order. Unlisted tracks are coloured
-#' automatically.
-#' @param missing_annotation_color Colour for markers with no category label.
+#' Names are track columns. Each entry is a named vector of category colours.
+#' Unlisted tracks are coloured automatically. With no
+#' \code{marker_annotations}, this is passed on to \code{pheatmap}.
 #' @param ... Parameters passed to \code{pheatmap}
 #'
 #' @return A \code{Heatmap} object/plot if \code{type = "tiles"}. If
@@ -240,7 +239,6 @@ ColocalizationHeatmap <- function(
   annotation_marker_col = "marker",
   annotation_side = c("row", "column"),
   annotation_colors = NULL,
-  missing_annotation_color = "grey80",
   ...
 ) {
   # Check if pheatmap is installed
@@ -368,14 +366,23 @@ ColocalizationHeatmap <- function(
       )
     }
   }
-  marker_annotation_spec <- .normalize_marker_annotations(
-    marker_annotations = marker_annotations,
-    annotation_marker_col = annotation_marker_col,
-    annotation_side = if (missing(annotation_side)) NULL else annotation_side,
-    annotation_colors = annotation_colors,
-    missing_annotation_color = missing_annotation_color,
-    annotations_requested = !missing(annotation_side) || !is.null(annotation_colors)
-  )
+  if (is.null(marker_annotations)) {
+    if (!missing(annotation_side)) {
+      cli::cli_abort(
+        c(
+          "x" = "{.arg marker_annotations} is required when {.arg annotation_side} is set.",
+          "i" = "Pass a data frame with a marker column and one column per category track."
+        )
+      )
+    }
+    marker_annotation_spec <- NULL
+  } else {
+    marker_annotation_spec <- .normalize_marker_annotations(
+      marker_annotations = marker_annotations,
+      annotation_marker_col = annotation_marker_col,
+      annotation_side = if (missing(annotation_side)) NULL else annotation_side
+    )
+  }
 
   # Check if the data is grouped
   if (is.grouped_df(data)) {
@@ -534,7 +541,8 @@ ColocalizationHeatmap <- function(
     annotation_frames <- .marker_annotation_frames(
       spec = marker_annotation_spec,
       vertical_markers = vertical_markers,
-      horizontal_markers = horizontal_markers
+      horizontal_markers = horizontal_markers,
+      annotation_colors = annotation_colors
     )
   }
 
@@ -659,7 +667,7 @@ ColocalizationHeatmap <- function(
     }
 
     if (!is.null(annotation_frames)) {
-      p <- .compose_colocalization_dot_annotations(
+      p <- .compose_dot_annotations(
         p = p,
         frames = annotation_frames,
         horizontal_levels = horizontal_markers,
@@ -670,7 +678,7 @@ ColocalizationHeatmap <- function(
     pheatmap_args <- list(...)
     reserved_annotation_args <- intersect(
       names(pheatmap_args),
-      c("annotation_row", "annotation_col", "annotation_colors", "annotation")
+      c("annotation_row", "annotation_col", "annotation")
     )
     if (!is.null(annotation_frames) && length(reserved_annotation_args) > 0) {
       cli::cli_abort(
@@ -682,6 +690,9 @@ ColocalizationHeatmap <- function(
           "i" = "Use {.arg marker_annotations} and {.arg annotation_colors}."
         )
       )
+    }
+    if (is.null(annotation_frames) && !is.null(annotation_colors)) {
+      pheatmap_args$annotation_colors <- annotation_colors
     }
     heatmap_annotation_args <- .heatmap_annotation_args(annotation_frames)
     if (!is.null(highlight_pairs) && nrow(highlight_pairs) > 0) {

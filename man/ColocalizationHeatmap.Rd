@@ -33,7 +33,6 @@ ColocalizationHeatmap(
   annotation_marker_col = "marker",
   annotation_side = c("row", "column"),
   annotation_colors = NULL,
-  missing_annotation_color = "grey80",
   ...
 )
 }
@@ -116,7 +115,7 @@ full cell size.}
 column, named by \code{annotation_marker_col}, holds marker names. Each
 other column is a category track (for example protein class). A marker has
 one label per track. At most 6 tracks are allowed. Markers with no label,
-and markers absent from the table, are drawn as missing. The categories
+and markers absent from the table, are drawn in grey. The categories
 are drawn on the plot; \code{return_plot_data = TRUE} still checks the
 table and returns the heatmap data without them.}
 
@@ -127,11 +126,9 @@ marker names.}
 marker axis, \code{"column"} for the horizontal marker axis, or both.}
 
 \item{annotation_colors}{Optional named list of colours, one entry per track.
-Names are track columns. Each entry is a named vector of category colours,
-or an unnamed vector in category order. Unlisted tracks are coloured
-automatically.}
-
-\item{missing_annotation_color}{Colour for markers with no category label.}
+Names are track columns. Each entry is a named vector of category colours.
+Unlisted tracks are coloured automatically. With no
+\code{marker_annotations}, this is passed on to \code{pheatmap}.}
 
 \item{...}{Parameters passed to \code{pheatmap}}
 }

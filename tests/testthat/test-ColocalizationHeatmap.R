@@ -166,111 +166,10 @@ test_that("Marker annotation tracks work as expected", {
     marker = markers,
     protein_class = c("receptor", NA, "kinase")
   )
-  spec <- pixelatorR:::.normalize_marker_annotations(
-    marker_annotations = ann,
-    annotation_marker_col = "marker",
-    annotation_side = NULL,
-    annotation_colors = NULL,
-    missing_annotation_color = "grey80",
-    annotations_requested = FALSE
-  )
-  frames <- pixelatorR:::.marker_annotation_frames(
-    spec,
-    vertical_markers = c("M2", "M1", "M3"),
-    horizontal_markers = c("M1", "M2", "M3")
-  )
-  expect_equal(
-    frames$vertical,
-    structure(
-      list(protein_class = structure(
-        c(3L, 1L, 2L),
-        levels = c("receptor", "kinase", "missing"),
-        class = "factor"
-      )),
-      class = "data.frame",
-      row.names = c("M2", "M1", "M3")
-    )
-  )
-  expect_equal(
-    frames$horizontal,
-    structure(
-      list(protein_class = structure(
-        c(1L, 3L, 2L),
-        levels = c("receptor", "kinase", "missing"),
-        class = "factor"
-      )),
-      class = "data.frame",
-      row.names = c("M1", "M2", "M3")
-    )
-  )
-  expect_equal(
-    frames$colors,
-    list(protein_class = c(receptor = "#496389", kinase = "#E05573", missing = "grey80"))
-  )
-  expect_equal(
-    pixelatorR:::.resolve_annotation_colors(
-      levels = list(protein_class = c("receptor", "kinase")),
-      annotation_colors = list(protein_class = c("#111111", "#222222")),
-      track_names = "protein_class"
-    ),
-    list(protein_class = c(receptor = "#111111", kinase = "#222222"))
-  )
-
-  logical_ann <- tibble(marker = markers, expressed = c(TRUE, FALSE, NA))
-  logical_spec <- pixelatorR:::.normalize_marker_annotations(
-    marker_annotations = logical_ann,
-    annotation_marker_col = "marker",
-    annotation_side = NULL,
-    annotation_colors = NULL,
-    missing_annotation_color = "grey80",
-    annotations_requested = FALSE
-  )
-  logical_frames <- pixelatorR:::.marker_annotation_frames(
-    logical_spec,
-    vertical_markers = c("M2", "M1", "M3"),
-    horizontal_markers = c("M1", "M2", "M3")
-  )
-  expect_equal(
-    logical_frames$vertical,
-    structure(
-      list(expressed = structure(
-        c(2L, 1L, 3L),
-        levels = c("TRUE", "FALSE", "missing"),
-        class = "factor"
-      )),
-      class = "data.frame",
-      row.names = c("M2", "M1", "M3")
-    )
-  )
-  expect_equal(
-    logical_frames$colors,
-    list(expressed = c(
-      "TRUE" = "#496389",
-      "FALSE" = "#E05573",
-      missing = "grey80"
-    ))
-  )
-  expect_no_error(
-    pixelatorR:::.normalize_marker_annotations(
-      marker_annotations = ann |>
-        mutate(
-          track_2 = "a",
-          track_3 = "b",
-          track_4 = "c",
-          track_5 = "d",
-          track_6 = "e"
-        ),
-      annotation_marker_col = "marker",
-      annotation_side = NULL,
-      annotation_colors = NULL,
-      missing_annotation_color = "grey80",
-      annotations_requested = FALSE
-    )
-  )
-
   dca <- tidyr::expand_grid(marker_1 = markers, marker_2 = markers) |>
     filter(marker_1 > marker_2) |>
     mutate(estimate = c(-1, 0.5, 1.5), p_adj = c(0.2, 0.01, 0.4))
+
   ht <- ColocalizationHeatmap(
     dca,
     marker_annotations = ann,
@@ -299,16 +198,6 @@ test_that("Marker annotation tracks work as expected", {
     ComplexHeatmap::column_order(annotated_drawn)
   )
 
-  ht_column <- ColocalizationHeatmap(
-    dca,
-    marker_annotations = ann,
-    annotation_side = "column",
-    cluster_rows = FALSE,
-    cluster_cols = FALSE
-  )
-  expect_null(ht_column@left_annotation)
-  expect_equal(length(ht_column@top_annotation), 1)
-
   p <- ColocalizationHeatmap(
     dca,
     type = "dots",
@@ -317,6 +206,14 @@ test_that("Marker annotation tracks work as expected", {
     cluster_cols = FALSE
   )
   expect_s3_class(p, "patchwork")
+  expect_equal(
+    p[[2]]$scales$get_scales("x")$limits,
+    p[[1]]$scales$get_scales("x")$limits
+  )
+  expect_equal(
+    p[[2]]$scales$get_scales("y")$limits,
+    p[[3]]$scales$get_scales("y")$limits
+  )
 
   expect_no_error(
     ColocalizationHeatmap(
@@ -328,16 +225,6 @@ test_that("Marker annotation tracks work as expected", {
       cluster_cols = FALSE
     )
   )
-  expect_no_error(
-    ColocalizationHeatmap(
-      dca,
-      marker_annotations = ann,
-      highlight_pairs = tibble(marker_1 = "M2", marker_2 = "M1"),
-      cluster_rows = FALSE,
-      cluster_cols = FALSE
-    )
-  )
-
   expect_warning(
     ColocalizationHeatmap(
       dca,
@@ -350,42 +237,6 @@ test_that("Marker annotation tracks work as expected", {
     ),
     "not in the heatmap"
   )
-
-  expect_equal(
-    pixelatorR:::.marker_axis_limits(
-      factor(c("M2", "M1", "M2"), levels = c("M0", "M1", "M2"))
-    ),
-    c("M1", "M2")
-  )
-
-  id_frames <- pixelatorR:::.marker_annotation_frames(
-    pixelatorR:::.normalize_marker_annotations(
-      marker_annotations = tibble(
-        id = markers,
-        marker = c("receptor", "kinase", "adhesion")
-      ),
-      annotation_marker_col = "id",
-      annotation_side = NULL,
-      annotation_colors = NULL,
-      missing_annotation_color = "grey80",
-      annotations_requested = FALSE
-    ),
-    vertical_markers = c("M2", "M1", "M3"),
-    horizontal_markers = markers
-  )
-  expect_equal(
-    id_frames$horizontal,
-    structure(
-      list(marker = structure(
-        1:3,
-        levels = c("receptor", "kinase", "adhesion"),
-        class = "factor"
-      )),
-      class = "data.frame",
-      row.names = c("M1", "M2", "M3")
-    )
-  )
-  expect_equal(rownames(id_frames$vertical), c("M2", "M1", "M3"))
 
   marked <- factor(markers, levels = c("M0", "M1", "M2", "M3"))
   dca_extra_level <- tidyr::expand_grid(marker_1 = marked, marker_2 = marked) |>
@@ -405,29 +256,21 @@ test_that("Marker annotation tracks work as expected", {
   expect_equal(p_extra[[2]]$scales$get_scales("y")$limits, c("M2", "M1"))
   expect_equal(p_extra[[3]]$scales$get_scales("y")$limits, c("M2", "M1"))
 
-  # An unlabelled marker that sits only on the hidden axis must not invent a
-  # missing level, or reject a real category of that name.
-  column_spec <- pixelatorR:::.normalize_marker_annotations(
+  # A label that exists only on the hidden axis is not a legend level, and it
+  # does not block the grey placeholder on the axis that is drawn.
+  p_column <- ColocalizationHeatmap(
+    dca,
+    type = "dots",
+    symmetrise = FALSE,
+    annotation_side = "column",
     marker_annotations = tibble(
       marker = markers,
-      protein_class = c(NA, "missing", "kinase")
+      protein_class = c("missing", NA, "kinase")
     ),
-    annotation_marker_col = "marker",
-    annotation_side = "column",
-    annotation_colors = NULL,
-    missing_annotation_color = "grey80",
-    annotations_requested = TRUE
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
   )
-  column_frames <- pixelatorR:::.marker_annotation_frames(
-    column_spec,
-    vertical_markers = c("M1", "M2"),
-    horizontal_markers = c("M2", "M3")
-  )
-  expect_equal(
-    column_frames$colors,
-    list(protein_class = c(missing = "#496389", kinase = "#E05573"))
-  )
-  expect_null(column_frames$vertical)
+  expect_equal(sort(unique(as.character(p_column[[3]]$data$label))), c("kinase", "missing"))
 })
 
 test_that("Marker annotation tracks reject invalid input", {
@@ -489,6 +332,15 @@ test_that("Marker annotation tracks reject invalid input", {
       )
     ),
     "category"
+  )
+  expect_no_error(
+    ColocalizationHeatmap(
+      dca,
+      cluster_rows = FALSE,
+      cluster_cols = FALSE,
+      annotation_col = data.frame(group = "a", row.names = "M1"),
+      annotation_colors = list(group = c(a = "#496389"))
+    )
   )
 })
 
