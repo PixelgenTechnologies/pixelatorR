@@ -404,6 +404,30 @@ test_that("Marker annotation tracks work as expected", {
   expect_equal(p_extra[[2]]$scales$get_scales("x")$limits, c("M2", "M3"))
   expect_equal(p_extra[[2]]$scales$get_scales("y")$limits, c("M2", "M1"))
   expect_equal(p_extra[[3]]$scales$get_scales("y")$limits, c("M2", "M1"))
+
+  # An unlabelled marker that sits only on the hidden axis must not invent a
+  # missing level, or reject a real category of that name.
+  column_spec <- pixelatorR:::.normalize_marker_annotations(
+    marker_annotations = tibble(
+      marker = markers,
+      protein_class = c(NA, "missing", "kinase")
+    ),
+    annotation_marker_col = "marker",
+    annotation_side = "column",
+    annotation_colors = NULL,
+    missing_annotation_color = "grey80",
+    annotations_requested = TRUE
+  )
+  column_frames <- pixelatorR:::.marker_annotation_frames(
+    column_spec,
+    vertical_markers = c("M1", "M2"),
+    horizontal_markers = c("M2", "M3")
+  )
+  expect_equal(
+    column_frames$colors,
+    list(protein_class = c(missing = "#496389", kinase = "#E05573"))
+  )
+  expect_null(column_frames$vertical)
 })
 
 test_that("Marker annotation tracks reject invalid input", {

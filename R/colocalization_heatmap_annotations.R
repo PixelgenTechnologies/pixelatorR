@@ -310,8 +310,9 @@
 #' Build axis annotation tables
 #'
 #' Markers that are missing from the table, or have \code{NA} in a track, are
-#' labelled \code{"missing"}. Annotation markers that are not on either axis
-#' are ignored.
+#' labelled \code{"missing"}. Only the axes selected for annotation decide
+#' whether that placeholder is needed. Annotation markers that are not on
+#' either axis are ignored.
 #'
 #' @param spec Output of \code{.normalize_marker_annotations()}.
 #' @param vertical_markers Marker order on the vertical axis.
@@ -329,8 +330,16 @@
   horizontal_markers,
   call = rlang::caller_env()
 ) {
-  plotted <- unique(c(vertical_markers, horizontal_markers))
-  unused <- setdiff(spec$markers, plotted)
+  on_heatmap <- unique(c(vertical_markers, horizontal_markers))
+  drawn <- character()
+  if ("row" %in% spec$sides) {
+    drawn <- c(drawn, vertical_markers)
+  }
+  if ("column" %in% spec$sides) {
+    drawn <- c(drawn, horizontal_markers)
+  }
+  drawn <- unique(drawn)
+  unused <- setdiff(spec$markers, on_heatmap)
   if (length(unused) > 0) {
     cli::cli_warn(
       c(
@@ -342,7 +351,7 @@
       )
     )
   }
-  if (length(intersect(spec$markers, plotted)) == 0) {
+  if (length(intersect(spec$markers, drawn)) == 0) {
     cli::cli_warn(
       paste(
         "No markers in {.arg marker_annotations} match the heatmap.",
@@ -351,7 +360,7 @@
     )
   }
 
-  colors <- .colors_with_missing(spec, plotted, call = call)
+  colors <- .colors_with_missing(spec, drawn, call = call)
   vertical <- NULL
   horizontal <- NULL
   if ("row" %in% spec$sides) {
@@ -372,7 +381,7 @@
 #' Add a missing-label colour where an axis has unlabelled markers
 #'
 #' @param spec Output of \code{.normalize_marker_annotations()}.
-#' @param markers Markers drawn on the heatmap.
+#' @param markers Markers on the axes that are actually annotated.
 #' @param call Environment used for error messages.
 #'
 #' @return The colour list, with a \code{missing} entry on tracks that need it.
