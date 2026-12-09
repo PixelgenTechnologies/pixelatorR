@@ -270,7 +270,11 @@ test_that("Marker annotation tracks work as expected", {
     cluster_rows = FALSE,
     cluster_cols = FALSE
   )
-  expect_equal(sort(unique(as.character(p_column[[3]]$data$label))), c("kinase", "missing"))
+  column_swatch <- p_column[[3]]$data
+  expect_equal(
+    sort(unique(column_swatch$label[!column_swatch$header])),
+    c("kinase", "missing")
+  )
 
   # A category the user named "missing" is a real label, not the grey placeholder.
   p_named_missing <- ColocalizationHeatmap(
@@ -314,7 +318,7 @@ test_that("Marker annotation tracks work as expected", {
     cluster_cols = FALSE
   )
   shared_swatch <- p_shared[[4]]$data
-  compartment <- shared_swatch[shared_swatch$track == "compartment", ]
+  compartment <- shared_swatch[shared_swatch$track == "compartment" & !shared_swatch$header, ]
   expect_equal(
     compartment$label[order(compartment$y, decreasing = TRUE)],
     c("membrane", "receptor", "cytosol")
@@ -334,6 +338,25 @@ test_that("Marker annotation tracks work as expected", {
     p_long[[4]]$scales$get_scales("x")$limits[2],
     p[[4]]$scales$get_scales("x")$limits[2]
   )
+
+  many_markers <- paste0("M", 1:8)
+  many <- tidyr::expand_grid(marker_1 = many_markers, marker_2 = many_markers) |>
+    filter(marker_1 > marker_2) |>
+    mutate(estimate = 0, p_adj = 0.5)
+  many_ann <- tibble(marker = many_markers)
+  for (track in paste0("track_", 1:4)) {
+    many_ann[[track]] <- paste0(track, "_", letters[1:8])
+  }
+  p_many <- ColocalizationHeatmap(
+    many,
+    type = "dots",
+    marker_annotations = many_ann,
+    cluster_rows = FALSE,
+    cluster_cols = FALSE
+  )
+  many_swatch <- p_many[[4]]$data
+  expect_gt(length(unique(many_swatch$tile_x)), 1)
+  expect_true(all(table(many_swatch$tile_x) <= 12))
 })
 
 test_that("Marker annotation tracks reject invalid input", {

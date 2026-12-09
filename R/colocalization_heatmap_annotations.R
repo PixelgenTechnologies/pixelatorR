@@ -502,10 +502,11 @@
       direction = "row"
     )))
   }
-  plots <- c(plots, list(.annotation_swatches(frames$track_names, frames$colors)))
+  swatch <- .annotation_swatches(frames$track_names, frames$colors)
+  plots <- c(plots, list(swatch$plot))
 
   n_tracks <- length(frames$track_names)
-  swatch_width <- .annotation_swatch_width(frames$track_names, frames$colors)
+  swatch_width <- swatch$width
   if (!is.null(frames$horizontal) && !is.null(frames$vertical)) {
     design <- "A##\nBCD"
     widths <- c(10, max(1.6, 1.1 * n_tracks), swatch_width)
@@ -522,21 +523,78 @@
   return(wrap_plots(plots, design = design, widths = widths, heights = heights))
 }
 
-#' Relative width of the swatch column
+#' Rows for the category swatch
 #'
-#' The swatch text is drawn at a fixed size inside its panel. A long category
-#' name needs a wider column, or the panel clips it.
+#' Each column holds at most 12 rows, including a header per track. The swatch
+#' sits beside the dots, so a single tall list overlaps once there are many
+#' categories. Extra columns keep every label on its own row.
 #'
 #' @param track_names Track columns, in table order.
 #' @param colors Named colour vectors.
 #'
-#' @return Width relative to the 10-unit dot panel.
+#' @return A list with the swatch data, its relative width, and axis limits.
 #'
 #' @noRd
-.annotation_swatch_width <- function(track_names, colors) {
-  labels <- c(track_names, unlist(lapply(colors, names), use.names = FALSE))
-  longest <- max(nchar(labels), 1L)
-  return(max(3.2, 0.14 * longest + 0.8))
+.swatch_table <- function(track_names, colors) {
+  max_rows <- 12L
+  chunk_size <- max_rows - 1L
+  blocks <- list()
+  for (track in track_names) {
+    labels <- names(colors[[track]])
+    starts <- seq(1L, length(labels), by = chunk_size)
+    for (start in starts) {
+      end <- min(start + chunk_size - 1L, length(labels))
+      blocks[[length(blocks) + 1L]] <- list(track = track, labels = labels[start:end])
+    }
+  }
+
+  columns <- list()
+  current <- list()
+  used <- 0L
+  for (block in blocks) {
+    need <- length(block$labels) + 1L
+    if (used > 0L && used + need > max_rows) {
+      columns[[length(columns) + 1L]] <- current
+      current <- list()
+      used <- 0L
+    }
+    current[[length(current) + 1L]] <- block
+    used <- used + need
+  }
+  columns[[length(columns) + 1L]] <- current
+
+  label_set <- c(track_names, unlist(lapply(colors, names), use.names = FALSE))
+  longest <- max(nchar(label_set), 1L)
+  text_span <- 0.5 * longest
+  pitch <- 1.7 + text_span
+  pieces <- list()
+  for (i in seq_along(columns)) {
+    offset <- (i - 1L) * pitch
+    y <- max_rows
+    for (block in columns[[i]]) {
+      n_labels <- length(block$labels)
+      pieces[[length(pieces) + 1L]] <- data.frame(
+        track = block$track,
+        label = c(block$track, block$labels),
+        y = y - seq_len(n_labels + 1L) + 1L,
+        fill = c(NA_character_, unname(colors[[block$track]][block$labels])),
+        header = c(TRUE, rep(FALSE, n_labels)),
+        tile_x = offset + 1,
+        text_x = offset + 2,
+        stringsAsFactors = FALSE
+      )
+      y <- y - n_labels - 1L
+    }
+  }
+  data <- do.call(rbind, pieces)
+  data$face <- ifelse(data$header, "bold", "plain")
+  column_width <- max(3.2, 0.14 * longest + 0.8)
+  return(list(
+    data = data,
+    width = column_width * length(columns),
+    x_max = length(columns) * pitch + 0.3,
+    y_max = max_rows
+  ))
 }
 
 #' Category bars for one axis
@@ -604,44 +662,28 @@
 
 #' Swatch list for category colours
 #'
-#' Each track has its own numeric positions. A shared factor would merge
-#' levels across tracks, and a label used by two tracks would then reorder
-#' the later swatch.
-#'
 #' @param track_names Track columns, in table order.
 #' @param colors Named colour vectors, including \code{missing} where used.
 #'
-#' @return A \code{ggplot} object.
+#' @return A list with the \code{ggplot} object and its relative width.
 #'
 #' @noRd
 .annotation_swatches <- function(track_names, colors) {
-  rows <- lapply(track_names, function(track) {
-    labels <- names(colors[[track]])
-    data.frame(
-      track = track,
-      label = labels,
-      y = rev(seq_along(labels)),
-      fill = unname(colors[[track]]),
-      stringsAsFactors = FALSE
-    )
-  })
-  swatches <- do.call(rbind, rows)
-  swatches$track <- factor(swatches$track, levels = track_names)
-  # geom_text size is absolute, so the scale has to leave a data-unit span
-  # that matches the wider swatch column from .annotation_swatch_width().
-  text_span <- 0.5 * max(nchar(swatches$label), 1L)
-  return(
-    ggplot(swatches, aes(x = 1, y = y, fill = fill)) +
-      geom_tile(width = 0.75, height = 0.75, color = "white") +
-      geom_text(aes(x = 2, label = label), hjust = 0, size = 3) +
-      facet_wrap(~track, ncol = 1, scales = "free_y") +
-      scale_fill_identity() +
-      scale_x_continuous(limits = c(0.3, 2 + text_span), expand = c(0, 0)) +
-      theme_void() +
-      theme(
-        strip.text = element_text(size = 8, hjust = 0),
-        panel.spacing.y = grid::unit(4, "pt"),
-        plot.margin = ggplot2::margin(4, 4, 4, 4)
-      )
-  )
+  spec <- .swatch_table(track_names, colors)
+  swatches <- spec$data
+  plot <- ggplot(swatches, aes(y = y)) +
+    geom_tile(
+      data = function(rows) rows[!rows$header, ],
+      aes(x = tile_x, fill = fill),
+      width = 0.75,
+      height = 0.55,
+      color = "white"
+    ) +
+    geom_text(aes(x = text_x, label = label, fontface = face), hjust = 0, size = 3) +
+    scale_fill_identity() +
+    scale_x_continuous(limits = c(0.3, spec$x_max), expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(limits = c(0.4, spec$y_max + 0.6), expand = c(0, 0)) +
+    theme_void() +
+    theme(plot.margin = ggplot2::margin(4, 4, 4, 4))
+  return(list(plot = plot, width = spec$width))
 }
