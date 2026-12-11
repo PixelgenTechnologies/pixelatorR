@@ -283,7 +283,7 @@ FetchLayoutData <- function(
 #'
 #' @return A \code{tbl_df} with columns \code{layout_name},
 #' \code{average_degree}, \code{kurtosis}, and \code{passed}. Methods for
-#' multi-cell objects also include a leading \code{cell_id} column.
+#' multi-cell objects also include a leading \code{component} column.
 #'
 #' @export
 #'

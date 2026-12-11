@@ -121,7 +121,7 @@ NULL
 #' @param max_kurtosis Maximum allowed node-radius excess kurtosis.
 #' @param call Caller environment for error reporting.
 #'
-#' @return A \code{tbl_df} with columns \code{cell_id}, \code{layout_name},
+#' @return A \code{tbl_df} with columns \code{component}, \code{layout_name},
 #' \code{average_degree}, \code{kurtosis}, and \code{passed}.
 #'
 #' @keywords internal
@@ -143,7 +143,7 @@ NULL
 
   if (length(loaded_graphs) == 0) {
     empty_tbl <- tibble::tibble(
-      cell_id = character(),
+      component = character(),
       layout_name = character(),
       average_degree = numeric(),
       kurtosis = numeric(),
@@ -152,9 +152,9 @@ NULL
     return(empty_tbl)
   }
 
-  cell_ids <- names(loaded_graphs)
-  if (is.null(cell_ids)) {
-    cell_ids <- as.character(seq_along(loaded_graphs))
+  component_ids <- names(loaded_graphs)
+  if (is.null(component_ids)) {
+    component_ids <- as.character(seq_along(loaded_graphs))
   }
 
   res <- lapply(seq_along(loaded_graphs), function(i) {
@@ -165,7 +165,7 @@ NULL
       max_kurtosis = max_kurtosis
     )
     qc_row <- qc_row %>%
-      dplyr::mutate(cell_id = cell_ids[[i]], .before = 1)
+      dplyr::mutate(component = component_ids[[i]], .before = 1)
     return(qc_row)
   }) %>%
     dplyr::bind_rows()
@@ -383,7 +383,7 @@ FilterCellsByLayout.CellGraphList <- function(
 
   keep_cells <- qc %>%
     dplyr::filter(.data$passed) %>%
-    dplyr::pull(.data$cell_id)
+    dplyr::pull(.data$component)
 
   n_removed <- nrow(qc) - length(keep_cells)
   if (verbose && check_global_verbosity()) {
@@ -423,7 +423,7 @@ FilterCellsByLayout.MPXAssay <- function(
 
   keep_cells <- qc %>%
     dplyr::filter(.data$passed) %>%
-    dplyr::pull(.data$cell_id)
+    dplyr::pull(.data$component)
 
   if (length(keep_cells) == 0) {
     cli::cli_abort(
@@ -502,7 +502,7 @@ FilterCellsByLayout.Seurat <- function(
 
   keep_cells <- qc %>%
     dplyr::filter(.data$passed) %>%
-    dplyr::pull(.data$cell_id)
+    dplyr::pull(.data$component)
 
   if (length(keep_cells) == 0) {
     cli::cli_abort(
