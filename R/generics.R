@@ -270,6 +270,52 @@ FetchLayoutData <- function(
   UseMethod(generic = "FetchLayoutData", object = object)
 }
 
+#' Quality control graph layouts
+#'
+#' Evaluates quality control metrics (graph average degree and node-radius
+#' excess kurtosis) for a specified layout stored on \code{\link{CellGraph}}
+#' objects.
+#'
+#' @param object An object
+#' @param ... Additional parameters passed to other methods
+#'
+#' @rdname QCLayouts
+#'
+#' @return A \code{tbl_df} with columns \code{layout_name},
+#' \code{average_degree}, \code{kurtosis}, and \code{passed}. Methods for
+#' multi-cell objects also include a leading \code{cell_id} column.
+#'
+#' @export
+#'
+QCLayouts <- function(
+  object,
+  ...
+) {
+  UseMethod(generic = "QCLayouts", object = object)
+}
+
+#' Filter cells by layout quality control
+#'
+#' Removes cells whose specified layout fails quality control thresholds
+#' computed by \code{\link{QCLayouts}}.
+#'
+#' @param object An object
+#' @param ... Additional parameters passed to other methods
+#'
+#' @rdname FilterCellsByLayout
+#'
+#' @return The input object subsetted to cells whose specified layout passes
+#' quality control.
+#'
+#' @export
+#'
+FilterCellsByLayout <- function(
+  object,
+  ...
+) {
+  UseMethod(generic = "FilterCellsByLayout", object = object)
+}
+
 #' Compute local proximity scores
 #'
 #' Computes local proximity scores (LPS) for nodes in PNA cell graphs
