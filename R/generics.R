@@ -272,9 +272,9 @@ FetchLayoutData <- function(
 
 #' Quality control graph layouts
 #'
-#' Evaluates quality control metrics (graph average degree and node-radius
-#' excess kurtosis) for a specified layout stored on \code{\link{CellGraph}}
-#' objects.
+#' Evaluates quality control metrics (graph average degree, node-radius
+#' excess kurtosis, elongation, flatness, and radial CV) for a specified
+#' layout stored on \code{\link{CellGraph}} objects.
 #'
 #' @param object An object
 #' @param ... Additional parameters passed to other methods
@@ -282,8 +282,9 @@ FetchLayoutData <- function(
 #' @rdname QCLayouts
 #'
 #' @return A \code{tbl_df} with columns \code{layout_name},
-#' \code{average_degree}, \code{kurtosis}, and \code{passed}. Methods for
-#' multi-cell objects also include a leading \code{component} column.
+#' \code{average_degree}, \code{kurtosis}, \code{elongation}, \code{flatness},
+#' \code{radial_cv}, and \code{passed}. Methods for multi-cell objects also
+#' include a leading \code{component} column.
 #'
 #' @export
 #'
