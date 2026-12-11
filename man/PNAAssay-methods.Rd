@@ -3,8 +3,8 @@
 \docType{methods}
 \name{RenameCells.PNAAssay}
 \alias{RenameCells.PNAAssay}
-\alias{PNAAssay-methods}
 \alias{dimnames<-.PNAAssay}
+\alias{PNAAssay-methods}
 \alias{show,PNAAssay-method}
 \alias{subset.PNAAssay}
 \alias{merge.PNAAssay}
@@ -33,15 +33,15 @@
 \item{new.names}{A character vector with new cell IDs. The length of the vector
 must be equal to the number of cells in the object and the names must be unique.}
 
+\item{...}{Arguments passed to other methods}
+
+\item{x}{A \code{\link{PNAAssay}} object}
+
 \item{value}{A list of length two with the feature names (first element) and
 the cell names (second element). Only cell names can be changed. Cell names
 are renamed in the same way as with \code{RenameCells}, so that the cell
 graphs, proximity scores and file-sample map stay consistent with the new
 cell IDs.}
-
-\item{...}{Arguments passed to other methods}
-
-\item{x}{A \code{\link{PNAAssay}} object}
 
 \item{features}{Feature names}
 
