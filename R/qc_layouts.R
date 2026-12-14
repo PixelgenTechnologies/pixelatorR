@@ -1,193 +1,14 @@
 #' @include generics.R
 NULL
 
-#' Compute excess kurtosis of node radii from layout centroid
-#'
-#' Centers layout coordinates around their column means, computes Euclidean
-#' radii from the centroid, and returns the excess kurtosis of those radii.
-#'
-#' @param layout A data frame or matrix with numeric coordinate columns
-#' (\code{x}, \code{y}, and optionally \code{z}).
-#'
-#' @return A numeric scalar with the excess kurtosis of node radii, or
-#' \code{NA_real_} if fewer than 4 nodes are present or radii have zero
-#' variance.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.compute_radii_kurtosis <- function(layout) {
-  coord_cols <- intersect(c("x", "y", "z"), colnames(layout))
-  if (length(coord_cols) < 2) {
-    return(NA_real_)
-  }
-  coords <- as.matrix(layout[, coord_cols, drop = FALSE])
-  n <- nrow(coords)
-  if (n < 4) {
-    return(NA_real_)
-  }
-
-  centered <- sweep(coords, 2, colMeans(coords), FUN = "-")
-  radii <- sqrt(rowSums(centered^2))
-  dev <- radii - mean(radii)
-  m2 <- mean(dev^2)
-  if (is.na(m2) || m2 == 0) {
-    return(NA_real_)
-  }
-  m4 <- mean(dev^4)
-  kurt <- (m4 / (m2^2)) - 3
-  return(as.numeric(kurt))
-}
-
-#' Width of a principal axis between the 0.05 and 0.95 quantiles
-#'
-#' @param x Numeric projections on one principal axis.
-#'
-#' @return A single non-negative number.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.quantile_width <- function(x) {
-  quantiles <- stats::quantile(x, c(0.05, 0.95), names = FALSE)
-  return(quantiles[2] - quantiles[1])
-}
-
-#' Identify principal axes whose direction is not unique
-#'
-#' Neighbouring variances count as equal when their difference is at most
-#' one part in 1e8 of the larger one and that shared variance is positive.
-#'
-#' @param lambda Principal variances, sorted from largest to smallest.
-#'
-#' @return A logical vector, \code{TRUE} where the axis is ambiguous.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.ambiguous_axes <- function(lambda) {
-  ambiguous <- rep(FALSE, length(lambda))
-  tolerance <- 1e-8
-  for (i in seq_len(length(lambda) - 1L)) {
-    scale <- max(lambda[i], lambda[i + 1L])
-    if (scale <= .Machine$double.eps) {
-      next
-    }
-    if (abs(lambda[i] - lambda[i + 1L]) <= tolerance * scale) {
-      ambiguous[i] <- TRUE
-      ambiguous[i + 1L] <- TRUE
-    }
-  }
-  return(ambiguous)
-}
-
-#' One minus the ratio of two principal-axis lengths
-#'
-#' Returns \code{1 - a / b}, or \code{NA_real_} when the denominator is
-#' numerically zero.
-#'
-#' @param a Length of the shorter axis.
-#' @param b Length of the longer axis.
-#'
-#' @return A single numeric value or \code{NA_real_}.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.safe_ratio <- function(a, b) {
-  if (b <= .Machine$double.eps) {
-    return(NA_real_)
-  }
-  return(1 - a / b)
-}
-
-#' Compute geometric shape metrics for a layout
-#'
-#' Computes scale- and rotation-invariant shape metrics (\code{elongation}
-#' and \code{flatness}) from layout coordinates.
-#'
-#' @param layout A data frame or matrix with numeric coordinate columns
-#' (\code{x}, \code{y}, and optionally \code{z}).
-#'
-#' @return A named list with elements \code{elongation} and \code{flatness}.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.compute_layout_geometry <- function(layout) {
-  na_res <- list(
-    elongation = NA_real_,
-    flatness = NA_real_
-  )
-  coord_cols <- intersect(c("x", "y", "z"), colnames(layout))
-  if (length(coord_cols) < 2L) {
-    return(na_res)
-  }
-  coords <- as.matrix(layout[, coord_cols, drop = FALSE])
-  if (!is.numeric(coords) || nrow(coords) < 2L || any(!is.finite(coords))) {
-    return(na_res)
-  }
-
-  centered <- scale(coords, center = TRUE, scale = FALSE)
-  if (any(!is.finite(centered))) {
-    return(na_res)
-  }
-  extent <- max(abs(centered))
-  if (extent > 0) {
-    centered <- centered / extent
-  }
-
-  pca <- eigen(stats::cov(centered), symmetric = TRUE)
-  lambda <- pmax(pca$values, 0)
-  projected <- centered %*% pca$vectors
-  ambiguous <- .ambiguous_axes(lambda)
-
-  if (any(ambiguous)) {
-    elongation <- NA_real_
-    flatness <- NA_real_
-  } else {
-    axis_width <- sort(apply(projected, 2, .quantile_width), decreasing = TRUE)
-    elongation <- .safe_ratio(axis_width[2], axis_width[1])
-    flatness <- if (length(axis_width) >= 3L) {
-      .safe_ratio(axis_width[3], axis_width[2])
-    } else {
-      NA_real_
-    }
-  }
-
-  return(list(
-    elongation = as.numeric(elongation),
-    flatness = as.numeric(flatness)
-  ))
-}
-
-#' Compute average node degree of a graph
-#'
-#' Calculates the mean node degree of a graph object.
-#'
-#' @param graph An \code{igraph} or \code{tbl_graph} object.
-#'
-#' @return A numeric scalar with the mean node degree, or \code{NA_real_} for
-#' an empty graph.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.compute_average_degree <- function(graph) {
-  deg <- igraph::degree(graph)
-  if (length(deg) == 0) {
-    return(NA_real_)
-  }
-  return(mean(deg))
-}
-
 #' Compute layout QC metrics for a graph and layout table
 #'
 #' Computes graph average degree, node-radius excess kurtosis, elongation,
 #' and flatness for a single cell graph and its layout coordinates.
 #'
 #' @param graph An \code{igraph} or \code{tbl_graph} object.
-#' @param layout A data frame or matrix with layout coordinates.
+#' @param layout A data frame or matrix with numeric coordinate columns
+#' (\code{x}, \code{y}, and optionally \code{z}).
 #'
 #' @return A named list with elements \code{average_degree}, \code{kurtosis},
 #' \code{elongation}, and \code{flatness}.
@@ -196,136 +17,103 @@ NULL
 #' @noRd
 #'
 .compute_layout_qc <- function(graph, layout) {
-  geom <- .compute_layout_geometry(layout)
-  qc <- list(
-    average_degree = .compute_average_degree(graph),
-    kurtosis = .compute_radii_kurtosis(layout),
-    elongation = geom$elongation,
-    flatness = geom$flatness
-  )
-  return(qc)
+  deg <- igraph::degree(graph)
+  average_degree <- if (length(deg) == 0) NA_real_ else mean(deg)
+
+  kurtosis <- NA_real_
+  elongation <- NA_real_
+  flatness <- NA_real_
+
+  coord_cols <- intersect(c("x", "y", "z"), colnames(layout))
+  if (length(coord_cols) >= 2L) {
+    coords <- as.matrix(layout[, coord_cols, drop = FALSE])
+    n <- nrow(coords)
+    if (is.numeric(coords) && n >= 2L && all(is.finite(coords))) {
+      centered <- scale(coords, center = TRUE, scale = FALSE)
+      if (all(is.finite(centered))) {
+        # Node-radius excess kurtosis
+        if (n >= 4L) {
+          radii <- sqrt(rowSums(centered^2))
+          dev <- radii - mean(radii)
+          m2 <- mean(dev^2)
+          if (!is.na(m2) && m2 > 0) {
+            kurtosis <- as.numeric((mean(dev^4) / (m2^2)) - 3)
+          }
+        }
+
+        # Principal-axis elongation and flatness (scale- and rotation-invariant)
+        extent <- max(abs(centered))
+        if (extent > 0) {
+          centered <- centered / extent
+        }
+        pca <- eigen(stats::cov(centered), symmetric = TRUE)
+        lambda <- pmax(pca$values, 0)
+        projected <- centered %*% pca$vectors
+
+        ambiguous <- FALSE
+        for (i in seq_len(length(lambda) - 1L)) {
+          sc <- max(lambda[i], lambda[i + 1L])
+          if (sc > .Machine$double.eps && abs(lambda[i] - lambda[i + 1L]) <= 1e-8 * sc) {
+            ambiguous <- TRUE
+            break
+          }
+        }
+
+        if (!ambiguous) {
+          axis_width <- sort(
+            apply(projected, 2, function(x) {
+              q <- stats::quantile(x, c(0.05, 0.95), names = FALSE)
+              return(q[2] - q[1])
+            }),
+            decreasing = TRUE
+          )
+          if (axis_width[1] > .Machine$double.eps) {
+            elongation <- as.numeric(1 - axis_width[2] / axis_width[1])
+          }
+          if (length(axis_width) >= 3L && axis_width[2] > .Machine$double.eps) {
+            flatness <- as.numeric(1 - axis_width[3] / axis_width[2])
+          }
+        }
+      }
+    }
+  }
+
+  return(list(
+    average_degree = average_degree,
+    kurtosis = kurtosis,
+    elongation = elongation,
+    flatness = flatness
+  ))
 }
 
-#' Evaluate whether layout QC metrics pass thresholds
+#' Warn when computed layouts fail quality control
 #'
-#' Checks whether \code{average_degree}, \code{kurtosis}, and any optional
-#' geometry thresholds (\code{max_elongation}, \code{max_flatness}) are
-#' satisfied.
+#' Counts the graphs whose \code{layout_name} layout fails the default QC
+#' thresholds and emits one warning if any fail.
 #'
-#' @param average_degree Numeric vector of average node degrees.
-#' @param kurtosis Numeric vector of node-radius excess kurtosis values.
-#' @param elongation Numeric vector of layout elongation values.
-#' @param flatness Numeric vector of layout flatness values.
-#' @param min_average_degree Minimum allowed average node degree.
-#' @param max_kurtosis Maximum allowed node-radius excess kurtosis.
-#' @param max_elongation Optional maximum allowed elongation (\code{NULL} to
-#' skip filtering on elongation).
-#' @param max_flatness Optional maximum allowed flatness (\code{NULL} to skip
-#' filtering on flatness).
+#' @param cellgraphs A list of loaded \code{CellGraph} objects.
+#' @param layout_name Name of the layout to check.
 #'
-#' @return A logical vector indicating whether each layout passes QC.
+#' @return \code{NULL}, invisibly.
 #'
 #' @keywords internal
 #' @noRd
 #'
-.evaluate_layout_qc <- function(
-  average_degree,
-  kurtosis,
-  elongation = NULL,
-  flatness = NULL,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL
-) {
-  passed <- !is.na(average_degree) &
-    !is.na(kurtosis) &
-    average_degree >= min_average_degree &
-    kurtosis <= max_kurtosis
-
-  if (!is.null(max_elongation)) {
-    passed <- passed & !is.na(elongation) & elongation <= max_elongation
-  }
-  if (!is.null(max_flatness)) {
-    passed <- passed & !is.na(flatness) & flatness <= max_flatness
-  }
-
-  return(passed)
-}
-
-#' Compute layout QC table across a named list of CellGraph objects
-#'
-#' Iterates over loaded \code{CellGraph} objects and collects QC metrics for
-#' the requested layout into a single tibble.
-#'
-#' @param cellgraphs A named list of \code{CellGraph} objects (may contain
-#' \code{NULL} entries for unloaded graphs).
-#' @param layout_name Name of the layout to evaluate.
-#' @param min_average_degree Minimum allowed average node degree.
-#' @param max_kurtosis Maximum allowed node-radius excess kurtosis.
-#' @param max_elongation Optional maximum allowed elongation.
-#' @param max_flatness Optional maximum allowed flatness.
-#' @param call Caller environment for error reporting.
-#'
-#' @return A \code{tbl_df} with columns \code{component}, \code{layout_name},
-#' \code{average_degree}, \code{kurtosis}, \code{elongation}, \code{flatness},
-#' and \code{passed}.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.qc_cellgraph_list <- function(
-  cellgraphs,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  call = caller_env()
-) {
-  assert_single_value(layout_name, type = "string", call = call)
-  assert_single_value(min_average_degree, type = "numeric", call = call)
-  assert_single_value(max_kurtosis, type = "numeric", call = call)
-  assert_single_value(max_elongation, type = "numeric", allow_null = TRUE, call = call)
-  assert_single_value(max_flatness, type = "numeric", allow_null = TRUE, call = call)
-
-  loaded <- !vapply(cellgraphs, is.null, logical(1))
-  loaded_graphs <- cellgraphs[loaded]
-
-  if (length(loaded_graphs) == 0) {
-    empty_tbl <- tibble::tibble(
-      component = character(),
-      layout_name = character(),
-      average_degree = numeric(),
-      kurtosis = numeric(),
-      elongation = numeric(),
-      flatness = numeric(),
-      passed = logical()
+.warn_failed_layout_qc <- function(cellgraphs, layout_name) {
+  failed <- vapply(cellgraphs, function(cg) {
+    !QCLayouts(cg, layout_name = layout_name)$passed
+  }, logical(1))
+  n_failed <- sum(failed)
+  if (n_failed > 0) {
+    cli::cli_warn(
+      c(
+        "{n_failed} of {length(failed)} cell{?s} failed layout QC for {.val {layout_name}}.",
+        "i" = "Use {.fn QCLayouts} to inspect the metrics and {.fn FilterCellsByLayout} to remove cells with failing layouts."
+      ),
+      class = "pixelatorR_layout_qc_warning"
     )
-    return(empty_tbl)
   }
-
-  component_ids <- names(loaded_graphs)
-  if (is.null(component_ids)) {
-    component_ids <- as.character(seq_along(loaded_graphs))
-  }
-
-  res <- lapply(seq_along(loaded_graphs), function(i) {
-    qc_row <- QCLayouts(
-      loaded_graphs[[i]],
-      layout_name = layout_name,
-      min_average_degree = min_average_degree,
-      max_kurtosis = max_kurtosis,
-      max_elongation = max_elongation,
-      max_flatness = max_flatness
-    )
-    qc_row <- qc_row %>%
-      dplyr::mutate(component = component_ids[[i]], .before = 1)
-    return(qc_row)
-  }) %>%
-    dplyr::bind_rows()
-
-  return(res)
+  return(invisible(NULL))
 }
 
 #' @param layout_name A character string naming the layout to evaluate.
@@ -377,25 +165,22 @@ QCLayouts.CellGraph <- function(
   ly <- layouts[[layout_name]]
   cached_qc <- attr(ly, "layout_qc")
   required_fields <- c("average_degree", "kurtosis", "elongation", "flatness")
-  if (
-    is.list(cached_qc) &&
-      all(required_fields %in% names(cached_qc))
-  ) {
+  if (is.list(cached_qc) && all(required_fields %in% names(cached_qc))) {
     qc <- cached_qc
   } else {
     qc <- .compute_layout_qc(slot(object, name = "cellgraph"), ly)
   }
 
-  passed <- .evaluate_layout_qc(
-    average_degree = qc$average_degree,
-    kurtosis = qc$kurtosis,
-    elongation = qc$elongation,
-    flatness = qc$flatness,
-    min_average_degree = min_average_degree,
-    max_kurtosis = max_kurtosis,
-    max_elongation = max_elongation,
-    max_flatness = max_flatness
-  )
+  passed <- !is.na(qc$average_degree) &&
+    !is.na(qc$kurtosis) &&
+    qc$average_degree >= min_average_degree &&
+    qc$kurtosis <= max_kurtosis
+  if (!is.null(max_elongation)) {
+    passed <- passed && !is.na(qc$elongation) && qc$elongation <= max_elongation
+  }
+  if (!is.null(max_flatness)) {
+    passed <- passed && !is.na(qc$flatness) && qc$flatness <= max_flatness
+  }
 
   res <- tibble::tibble(
     layout_name = layout_name,
@@ -425,14 +210,46 @@ QCLayouts.CellGraphList <- function(
   if (missing(layout_name)) {
     cli::cli_abort(c("x" = "{.arg layout_name} must be specified."))
   }
-  res <- .qc_cellgraph_list(
-    cellgraphs = unclass(object),
-    layout_name = layout_name,
-    min_average_degree = min_average_degree,
-    max_kurtosis = max_kurtosis,
-    max_elongation = max_elongation,
-    max_flatness = max_flatness
-  )
+  assert_single_value(layout_name, type = "string")
+  assert_single_value(min_average_degree, type = "numeric")
+  assert_single_value(max_kurtosis, type = "numeric")
+  assert_single_value(max_elongation, type = "numeric", allow_null = TRUE)
+  assert_single_value(max_flatness, type = "numeric", allow_null = TRUE)
+
+  cellgraphs <- unclass(object)
+  loaded_graphs <- cellgraphs[!vapply(cellgraphs, is.null, logical(1))]
+
+  if (length(loaded_graphs) == 0) {
+    empty_tbl <- tibble::tibble(
+      component = character(),
+      layout_name = character(),
+      average_degree = numeric(),
+      kurtosis = numeric(),
+      elongation = numeric(),
+      flatness = numeric(),
+      passed = logical()
+    )
+    return(empty_tbl)
+  }
+
+  component_ids <- names(loaded_graphs)
+  if (is.null(component_ids)) {
+    component_ids <- as.character(seq_along(loaded_graphs))
+  }
+
+  res <- lapply(seq_along(loaded_graphs), function(i) {
+    QCLayouts(
+      loaded_graphs[[i]],
+      layout_name = layout_name,
+      min_average_degree = min_average_degree,
+      max_kurtosis = max_kurtosis,
+      max_elongation = max_elongation,
+      max_flatness = max_flatness
+    ) %>%
+      dplyr::mutate(component = component_ids[[i]], .before = 1)
+  }) %>%
+    dplyr::bind_rows()
+
   return(res)
 }
 
@@ -453,13 +270,14 @@ QCLayouts.MPXAssay <- function(
   if (missing(layout_name)) {
     cli::cli_abort(c("x" = "{.arg layout_name} must be specified."))
   }
-  res <- .qc_cellgraph_list(
-    cellgraphs = slot(object, name = "cellgraphs"),
+  res <- QCLayouts(
+    CreateCellGraphList(slot(object, name = "cellgraphs")),
     layout_name = layout_name,
     min_average_degree = min_average_degree,
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
-    max_flatness = max_flatness
+    max_flatness = max_flatness,
+    ...
   )
   return(res)
 }
