@@ -275,19 +275,33 @@ layout_with_spectral <- function(
   n1 <- length(umi1_idx)
   n2 <- length(umi2_idx)
 
-  # Map original vertex ids -> biadjacency row/column indices. Unmatched
-  # endpoints stay 0 so each undirected bipartite edge contributes exactly once.
+  # Map original vertex ids -> biadjacency row/column indices.
   map1 <- integer(length(node_types))
   map1[umi1_idx] <- seq_len(n1)
   map2 <- integer(length(node_types))
   map2[umi2_idx] <- seq_len(n2)
 
+  # Build B equivalent to A[umi1, umi2] from as_adjacency_matrix(..., sparse = TRUE)
+  # without attr= (binary edges). Drop same-set edges / self-loops so they are
+  # ignored like the old subset, and for directed graphs keep only umi1 -> umi2.
   el <- igraph::as_edgelist(g, names = FALSE)
-  i <- map1[el[, 1]] + map1[el[, 2]]
-  j <- map2[el[, 1]] + map2[el[, 2]]
+  from <- el[, 1]
+  to <- el[, 2]
+  if (igraph::is_directed(g)) {
+    keep <- node_types[from] & !node_types[to]
+    i <- map1[from[keep]]
+    j <- map2[to[keep]]
+  } else {
+    keep <- node_types[from] != node_types[to]
+    from <- from[keep]
+    to <- to[keep]
+    from_is_umi1 <- node_types[from]
+    i <- ifelse(from_is_umi1, map1[from], map1[to])
+    j <- ifelse(from_is_umi1, map2[to], map2[from])
+  }
   B <- Matrix::sparseMatrix(
-    i = i,
-    j = j,
+    i = as.integer(i),
+    j = as.integer(j),
     x = 1,
     dims = c(n1, n2)
   )
