@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Faster layout computation in `ComputeLayout()` / `layout_with_spectral()`:
+  skip redundant vertex-table materialization, build the SVD biadjacency
+  matrix directly from the integer edge list, and reduce PSOCK parallel
+  overhead by sending only `tbl_graph`s in balanced chunks. `irlba` `tol`
+  remains `1e-5` by default; `tol = 1e-4` can be passed via `...` for a modest
+  speed tradeoff.
+
 ### Deprecated
 
 - Soft-deprecated `DifferentialProximityAnalysis.data.frame()` and Seurat

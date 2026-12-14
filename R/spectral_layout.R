@@ -42,10 +42,11 @@
 #' This allows replacing the eigenvalue solver with an SVD solver tailored for
 #' rectangular data, which often converges faster.
 #'
-#' 1. Compute the sparse biadjacency matrix \eqn{B}, the diagonal degree
-#' matrices \eqn{D_1} (row sums of \eqn{B}) and \eqn{D_2} (column sums of
-#' \eqn{B}), then form the normalized biadjacency matrix
-#' \eqn{B_{\mathrm{norm}} = D_1^{-1/2} B D_2^{-1/2}}.
+#' 1. Build the sparse biadjacency matrix \eqn{B} directly from the integer
+#' edge list (without materializing the full symmetric adjacency matrix),
+#' compute diagonal degree matrices \eqn{D_1} (row sums of \eqn{B}) and
+#' \eqn{D_2} (column sums of \eqn{B}), then form the normalized biadjacency
+#' matrix \eqn{B_{\mathrm{norm}} = D_1^{-1/2} B D_2^{-1/2}}.
 #' 2. Use singular value decomposition (\code{irlba::irlba}) to compute the
 #' \code{dim + 1} largest-magnitude singular values and their singular vectors
 #' from \eqn{B_{\mathrm{norm}}}. For a connected graph, the largest singular
@@ -72,7 +73,10 @@
 #' @param verbose Whether to print messages about the graph and
 #' eigenvalues/singular values.
 #' @param ... Additional arguments passed to \code{RSpectra::eigs_sym} or
-#' \code{irlba::irlba}.
+#' \code{irlba::irlba}. For the SVD solver, \code{tol} controls irlba
+#' convergence (default \code{1e-5}). Looser values such as \code{tol = 1e-4}
+#' can reduce runtime slightly; \code{tol = 1e-3} is generally too loose for
+#' stable layout coordinates.
 #'
 #' @examples
 #' library(dplyr)
@@ -156,12 +160,13 @@ layout_with_spectral <- function(
     cli::cli_alert_info("Graph size: {length(g)} nodes, {igraph::gsize(g)} edges.")
   }
 
-  # Sparse adjacency matrix
-  A <- igraph::as_adjacency_matrix(g, sparse = TRUE)
-
   coords <- switch(solver,
-    "eigen" = .spectral_decomposition_eigen(A, normalize_laplacian, dim, verbose, ...),
-    "svd" = .spectral_decomposition_svd(A, node_types, dim, verbose, ...)
+    "eigen" = {
+      # Full symmetric adjacency is only needed for the Laplacian eigensolver
+      A <- igraph::as_adjacency_matrix(g, sparse = TRUE)
+      .spectral_decomposition_eigen(A, normalize_laplacian, dim, verbose, ...)
+    },
+    "svd" = .spectral_decomposition_svd(g, node_types, dim, verbose, ...)
   )
 
   coords <- normalize_layout_coordinates(coords, as_df = FALSE)
@@ -244,15 +249,20 @@ layout_with_spectral <- function(
 
 #' Internal function to run spectral decomposition with SVD
 #'
-#' @param A An adjacency matrix (dgCMatrix)
+#' Builds the bipartite biadjacency matrix directly from the integer edge list
+#' instead of materializing the full symmetric adjacency matrix and subsetting.
+#' Layout rows are restored with integer index vectors (not character rownames).
+#'
+#' @param g A \code{tbl_graph} or \code{igraph} object
 #' @param node_types A logical vector specifying node types for bipartite sets
+#'   (\code{TRUE} = \code{"umi1"})
 #' @param dim The desired number of singular vectors
 #' @param verbose Print messages
 #' @param ... Additional arguments passed to \code{irlba::irlba}
 #'
 #' @noRd
 .spectral_decomposition_svd <- function(
-  A,
+  g,
   node_types,
   dim,
   verbose,
@@ -260,8 +270,27 @@ layout_with_spectral <- function(
 ) {
   expect_irlba()
 
-  # Extract the biadjacency matrix B
-  B <- A[node_types, !node_types]
+  umi1_idx <- which(node_types)
+  umi2_idx <- which(!node_types)
+  n1 <- length(umi1_idx)
+  n2 <- length(umi2_idx)
+
+  # Map original vertex ids -> biadjacency row/column indices. Unmatched
+  # endpoints stay 0 so each undirected bipartite edge contributes exactly once.
+  map1 <- integer(length(node_types))
+  map1[umi1_idx] <- seq_len(n1)
+  map2 <- integer(length(node_types))
+  map2[umi2_idx] <- seq_len(n2)
+
+  el <- igraph::as_edgelist(g, names = FALSE)
+  i <- map1[el[, 1]] + map1[el[, 2]]
+  j <- map2[el[, 1]] + map2[el[, 2]]
+  B <- Matrix::sparseMatrix(
+    i = i,
+    j = j,
+    x = 1,
+    dims = c(n1, n2)
+  )
 
   # Compute node degrees for both sets
   d1 <- Matrix::rowSums(B)
@@ -290,14 +319,13 @@ layout_with_spectral <- function(
 
   # Apply the random-walk degree correction
   layout_V1 <- as.matrix(D1_inv_sqrt_mat %*% U_coords)
-  rownames(layout_V1) <- rownames(B)
-
   layout_V2 <- as.matrix(D2_inv_sqrt_mat %*% V_coords)
-  rownames(layout_V2) <- colnames(B)
 
-  # Combine coordinate sets and restore the original node order of A
-  coords <- rbind(layout_V1, layout_V2)
-  coords <- coords[rownames(A), , drop = FALSE]
+  # Place coordinates back into the original vertex order via integer indices
+  coords <- matrix(0, nrow = length(node_types), ncol = ncol(layout_V1))
+  coords[umi1_idx, ] <- layout_V1
+  coords[umi2_idx, ] <- layout_V2
+  rownames(coords) <- igraph::vertex_attr(g, "name")
 
   # Ensure columns follow decreasing singular-value order
   order_idx <- order(svd_res$d[-1], decreasing = TRUE)
