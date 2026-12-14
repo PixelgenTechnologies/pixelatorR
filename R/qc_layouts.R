@@ -108,7 +108,10 @@ NULL
     cli::cli_warn(
       c(
         "{n_failed} of {length(failed)} cell{?s} failed layout QC for {.val {layout_name}}.",
-        "i" = "Use {.fn QCLayouts} to inspect the metrics and {.fn FilterCellsByLayout} to remove cells with failing layouts."
+        "i" = paste(
+          "Use {.fn QCLayouts} to inspect the metrics and",
+          "{.fn FilterCellsByLayout} to remove cells with failing layouts."
+        )
       ),
       class = "pixelatorR_layout_qc_warning"
     )
@@ -172,9 +175,8 @@ QCLayouts.CellGraph <- function(
   }
 
   passed <- !is.na(qc$average_degree) &&
-    !is.na(qc$kurtosis) &&
     qc$average_degree >= min_average_degree &&
-    qc$kurtosis <= max_kurtosis
+    (is.na(qc$kurtosis) || qc$kurtosis <= max_kurtosis)
   if (!is.null(max_elongation)) {
     passed <- passed && !is.na(qc$elongation) && qc$elongation <= max_elongation
   }
@@ -245,9 +247,9 @@ QCLayouts.CellGraphList <- function(
       max_kurtosis = max_kurtosis,
       max_elongation = max_elongation,
       max_flatness = max_flatness
-    ) %>%
+    ) |>
       dplyr::mutate(component = component_ids[[i]], .before = 1)
-  }) %>%
+  }) |>
     dplyr::bind_rows()
 
   return(res)
@@ -389,11 +391,12 @@ FilterCellsByLayout.CellGraphList <- function(
     ...
   )
 
-  keep_cells <- qc %>%
-    dplyr::filter(.data$passed) %>%
+  failed_cells <- qc |>
+    dplyr::filter(!.data$passed) |>
     dplyr::pull(.data$component)
+  keep_cells <- setdiff(names(object), failed_cells)
 
-  n_removed <- nrow(qc) - length(keep_cells)
+  n_removed <- length(failed_cells)
   if (verbose && check_global_verbosity()) {
     cli::cli_alert_info(
       "Filtered out {n_removed} of {nrow(qc)} cell{?s} failing layout QC for {.val {layout_name}}"
@@ -433,9 +436,10 @@ FilterCellsByLayout.MPXAssay <- function(
     ...
   )
 
-  keep_cells <- qc %>%
-    dplyr::filter(.data$passed) %>%
+  failed_cells <- qc |>
+    dplyr::filter(!.data$passed) |>
     dplyr::pull(.data$component)
+  keep_cells <- setdiff(colnames(object), failed_cells)
 
   if (length(keep_cells) == 0) {
     cli::cli_abort(
@@ -443,7 +447,7 @@ FilterCellsByLayout.MPXAssay <- function(
     )
   }
 
-  n_removed <- nrow(qc) - length(keep_cells)
+  n_removed <- length(failed_cells)
   if (verbose && check_global_verbosity()) {
     cli::cli_alert_info(
       "Filtered out {n_removed} of {nrow(qc)} cell{?s} failing layout QC for {.val {layout_name}}"
@@ -516,9 +520,10 @@ FilterCellsByLayout.Seurat <- function(
     ...
   )
 
-  keep_cells <- qc %>%
-    dplyr::filter(.data$passed) %>%
+  failed_cells <- qc |>
+    dplyr::filter(!.data$passed) |>
     dplyr::pull(.data$component)
+  keep_cells <- setdiff(colnames(object), failed_cells)
 
   if (length(keep_cells) == 0) {
     cli::cli_abort(
@@ -526,7 +531,7 @@ FilterCellsByLayout.Seurat <- function(
     )
   }
 
-  n_removed <- nrow(qc) - length(keep_cells)
+  n_removed <- length(failed_cells)
   if (verbose && check_global_verbosity()) {
     cli::cli_alert_info(
       "Filtered out {n_removed} of {nrow(qc)} cell{?s} failing layout QC for {.val {layout_name}}"

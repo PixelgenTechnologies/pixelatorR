@@ -15,19 +15,75 @@
 \usage{
 QCLayouts(object, ...)
 
-\method{QCLayouts}{CellGraph}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{CellGraph}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
-\method{QCLayouts}{CellGraphList}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{CellGraphList}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
-\method{QCLayouts}{MPXAssay}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{MPXAssay}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
-\method{QCLayouts}{CellGraphAssay}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{CellGraphAssay}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
-\method{QCLayouts}{CellGraphAssay5}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{CellGraphAssay5}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
-\method{QCLayouts}{PNAAssay}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{PNAAssay}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
-\method{QCLayouts}{PNAAssay5}(object, layout_name, min_average_degree = 2, max_kurtosis = 10, ...)
+\method{QCLayouts}{PNAAssay5}(
+  object,
+  layout_name,
+  min_average_degree = 2,
+  max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
+  ...
+)
 
 \method{QCLayouts}{Seurat}(
   object,
@@ -35,6 +91,8 @@ QCLayouts(object, ...)
   assay = NULL,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   ...
 )
 }
@@ -49,16 +107,23 @@ QCLayouts(object, ...)
 
 \item{max_kurtosis}{Maximum allowed node-radius excess kurtosis (default: 10).}
 
+\item{max_elongation}{Optional maximum allowed elongation (default: \code{NULL},
+not filtered on).}
+
+\item{max_flatness}{Optional maximum allowed flatness (default: \code{NULL},
+not filtered on).}
+
 \item{assay}{Name of assay to evaluate layouts for. Defaults to the
 \code{DefaultAssay(object)}.}
 }
 \value{
 A \code{tbl_df} with columns \code{layout_name},
-\code{average_degree}, \code{kurtosis}, and \code{passed}. Methods for
-multi-cell objects also include a leading \code{component} column.
+\code{average_degree}, \code{kurtosis}, \code{elongation}, \code{flatness},
+and \code{passed}. Methods for multi-cell objects also
+include a leading \code{component} column.
 }
 \description{
-Evaluates quality control metrics (graph average degree and node-radius
-excess kurtosis) for a specified layout stored on \code{\link{CellGraph}}
-objects.
+Evaluates quality control metrics (graph average degree, node-radius
+excess kurtosis, elongation, and flatness) for a specified
+layout stored on \code{\link{CellGraph}} objects.
 }

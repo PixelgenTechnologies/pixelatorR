@@ -19,6 +19,8 @@ FilterCellsByLayout(object, ...)
   layout_name,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -28,6 +30,8 @@ FilterCellsByLayout(object, ...)
   layout_name,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -37,6 +41,8 @@ FilterCellsByLayout(object, ...)
   layout_name,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -46,6 +52,8 @@ FilterCellsByLayout(object, ...)
   layout_name,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -55,6 +63,8 @@ FilterCellsByLayout(object, ...)
   layout_name,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -64,6 +74,8 @@ FilterCellsByLayout(object, ...)
   layout_name,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -74,6 +86,8 @@ FilterCellsByLayout(object, ...)
   assay = NULL,
   min_average_degree = 2,
   max_kurtosis = 10,
+  max_elongation = NULL,
+  max_flatness = NULL,
   verbose = TRUE,
   ...
 )
@@ -88,6 +102,12 @@ FilterCellsByLayout(object, ...)
 \item{min_average_degree}{Minimum allowed average node degree (default: 2).}
 
 \item{max_kurtosis}{Maximum allowed node-radius excess kurtosis (default: 10).}
+
+\item{max_elongation}{Optional maximum allowed elongation (default: \code{NULL},
+not filtered on).}
+
+\item{max_flatness}{Optional maximum allowed flatness (default: \code{NULL},
+not filtered on).}
 
 \item{verbose}{Print informative messages (default: \code{TRUE}).}
 
