@@ -103,14 +103,13 @@ NULL
 
 #' Compute geometric shape metrics for a layout
 #'
-#' Computes scale- and rotation-invariant shape metrics (\code{elongation},
-#' \code{flatness}, and \code{radial_cv}) from layout coordinates.
+#' Computes scale- and rotation-invariant shape metrics (\code{elongation}
+#' and \code{flatness}) from layout coordinates.
 #'
 #' @param layout A data frame or matrix with numeric coordinate columns
 #' (\code{x}, \code{y}, and optionally \code{z}).
 #'
-#' @return A named list with elements \code{elongation}, \code{flatness}, and
-#' \code{radial_cv}.
+#' @return A named list with elements \code{elongation} and \code{flatness}.
 #'
 #' @keywords internal
 #' @noRd
@@ -118,8 +117,7 @@ NULL
 .compute_layout_geometry <- function(layout) {
   na_res <- list(
     elongation = NA_real_,
-    flatness = NA_real_,
-    radial_cv = NA_real_
+    flatness = NA_real_
   )
   coord_cols <- intersect(c("x", "y", "z"), colnames(layout))
   if (length(coord_cols) < 2L) {
@@ -157,17 +155,9 @@ NULL
     }
   }
 
-  r <- sqrt(rowSums(centered^2))
-  if (mean(r) <= .Machine$double.eps) {
-    radial_cv <- NA_real_
-  } else {
-    radial_cv <- stats::sd(r) / mean(r)
-  }
-
   return(list(
     elongation = as.numeric(elongation),
-    flatness = as.numeric(flatness),
-    radial_cv = as.numeric(radial_cv)
+    flatness = as.numeric(flatness)
   ))
 }
 
@@ -194,13 +184,13 @@ NULL
 #' Compute layout QC metrics for a graph and layout table
 #'
 #' Computes graph average degree, node-radius excess kurtosis, elongation,
-#' flatness, and radial CV for a single cell graph and its layout coordinates.
+#' and flatness for a single cell graph and its layout coordinates.
 #'
 #' @param graph An \code{igraph} or \code{tbl_graph} object.
 #' @param layout A data frame or matrix with layout coordinates.
 #'
 #' @return A named list with elements \code{average_degree}, \code{kurtosis},
-#' \code{elongation}, \code{flatness}, and \code{radial_cv}.
+#' \code{elongation}, and \code{flatness}.
 #'
 #' @keywords internal
 #' @noRd
@@ -211,8 +201,7 @@ NULL
     average_degree = .compute_average_degree(graph),
     kurtosis = .compute_radii_kurtosis(layout),
     elongation = geom$elongation,
-    flatness = geom$flatness,
-    radial_cv = geom$radial_cv
+    flatness = geom$flatness
   )
   return(qc)
 }
@@ -220,22 +209,19 @@ NULL
 #' Evaluate whether layout QC metrics pass thresholds
 #'
 #' Checks whether \code{average_degree}, \code{kurtosis}, and any optional
-#' geometry thresholds (\code{max_elongation}, \code{max_flatness},
-#' \code{max_radial_cv}) are satisfied.
+#' geometry thresholds (\code{max_elongation}, \code{max_flatness}) are
+#' satisfied.
 #'
 #' @param average_degree Numeric vector of average node degrees.
 #' @param kurtosis Numeric vector of node-radius excess kurtosis values.
 #' @param elongation Numeric vector of layout elongation values.
 #' @param flatness Numeric vector of layout flatness values.
-#' @param radial_cv Numeric vector of layout radial CV values.
 #' @param min_average_degree Minimum allowed average node degree.
 #' @param max_kurtosis Maximum allowed node-radius excess kurtosis.
 #' @param max_elongation Optional maximum allowed elongation (\code{NULL} to
 #' skip filtering on elongation).
 #' @param max_flatness Optional maximum allowed flatness (\code{NULL} to skip
 #' filtering on flatness).
-#' @param max_radial_cv Optional maximum allowed radial CV (\code{NULL} to skip
-#' filtering on radial CV).
 #'
 #' @return A logical vector indicating whether each layout passes QC.
 #'
@@ -247,12 +233,10 @@ NULL
   kurtosis,
   elongation = NULL,
   flatness = NULL,
-  radial_cv = NULL,
   min_average_degree = 2,
   max_kurtosis = 10,
   max_elongation = NULL,
-  max_flatness = NULL,
-  max_radial_cv = NULL
+  max_flatness = NULL
 ) {
   passed <- !is.na(average_degree) &
     !is.na(kurtosis) &
@@ -264,9 +248,6 @@ NULL
   }
   if (!is.null(max_flatness)) {
     passed <- passed & !is.na(flatness) & flatness <= max_flatness
-  }
-  if (!is.null(max_radial_cv)) {
-    passed <- passed & !is.na(radial_cv) & radial_cv <= max_radial_cv
   }
 
   return(passed)
@@ -284,12 +265,11 @@ NULL
 #' @param max_kurtosis Maximum allowed node-radius excess kurtosis.
 #' @param max_elongation Optional maximum allowed elongation.
 #' @param max_flatness Optional maximum allowed flatness.
-#' @param max_radial_cv Optional maximum allowed radial CV.
 #' @param call Caller environment for error reporting.
 #'
 #' @return A \code{tbl_df} with columns \code{component}, \code{layout_name},
 #' \code{average_degree}, \code{kurtosis}, \code{elongation}, \code{flatness},
-#' \code{radial_cv}, and \code{passed}.
+#' and \code{passed}.
 #'
 #' @keywords internal
 #' @noRd
@@ -301,7 +281,6 @@ NULL
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   call = caller_env()
 ) {
   assert_single_value(layout_name, type = "string", call = call)
@@ -309,7 +288,6 @@ NULL
   assert_single_value(max_kurtosis, type = "numeric", call = call)
   assert_single_value(max_elongation, type = "numeric", allow_null = TRUE, call = call)
   assert_single_value(max_flatness, type = "numeric", allow_null = TRUE, call = call)
-  assert_single_value(max_radial_cv, type = "numeric", allow_null = TRUE, call = call)
 
   loaded <- !vapply(cellgraphs, is.null, logical(1))
   loaded_graphs <- cellgraphs[loaded]
@@ -322,7 +300,6 @@ NULL
       kurtosis = numeric(),
       elongation = numeric(),
       flatness = numeric(),
-      radial_cv = numeric(),
       passed = logical()
     )
     return(empty_tbl)
@@ -340,8 +317,7 @@ NULL
       min_average_degree = min_average_degree,
       max_kurtosis = max_kurtosis,
       max_elongation = max_elongation,
-      max_flatness = max_flatness,
-      max_radial_cv = max_radial_cv
+      max_flatness = max_flatness
     )
     qc_row <- qc_row %>%
       dplyr::mutate(component = component_ids[[i]], .before = 1)
@@ -359,8 +335,6 @@ NULL
 #' not filtered on).
 #' @param max_flatness Optional maximum allowed flatness (default: \code{NULL},
 #' not filtered on).
-#' @param max_radial_cv Optional maximum allowed radial CV (default: \code{NULL},
-#' not filtered on).
 #'
 #' @rdname QCLayouts
 #' @method QCLayouts CellGraph
@@ -374,7 +348,6 @@ QCLayouts.CellGraph <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   ...
 ) {
   if (missing(layout_name)) {
@@ -385,7 +358,6 @@ QCLayouts.CellGraph <- function(
   assert_single_value(max_kurtosis, type = "numeric")
   assert_single_value(max_elongation, type = "numeric", allow_null = TRUE)
   assert_single_value(max_flatness, type = "numeric", allow_null = TRUE)
-  assert_single_value(max_radial_cv, type = "numeric", allow_null = TRUE)
 
   layouts <- slot(object, name = "layout")
   if (is.null(layouts) || !(layout_name %in% names(layouts))) {
@@ -404,7 +376,7 @@ QCLayouts.CellGraph <- function(
 
   ly <- layouts[[layout_name]]
   cached_qc <- attr(ly, "layout_qc")
-  required_fields <- c("average_degree", "kurtosis", "elongation", "flatness", "radial_cv")
+  required_fields <- c("average_degree", "kurtosis", "elongation", "flatness")
   if (
     is.list(cached_qc) &&
       all(required_fields %in% names(cached_qc))
@@ -419,12 +391,10 @@ QCLayouts.CellGraph <- function(
     kurtosis = qc$kurtosis,
     elongation = qc$elongation,
     flatness = qc$flatness,
-    radial_cv = qc$radial_cv,
     min_average_degree = min_average_degree,
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
-    max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv
+    max_flatness = max_flatness
   )
 
   res <- tibble::tibble(
@@ -433,7 +403,6 @@ QCLayouts.CellGraph <- function(
     kurtosis = qc$kurtosis,
     elongation = qc$elongation,
     flatness = qc$flatness,
-    radial_cv = qc$radial_cv,
     passed = passed
   )
   return(res)
@@ -451,7 +420,6 @@ QCLayouts.CellGraphList <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   ...
 ) {
   if (missing(layout_name)) {
@@ -463,8 +431,7 @@ QCLayouts.CellGraphList <- function(
     min_average_degree = min_average_degree,
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
-    max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv
+    max_flatness = max_flatness
   )
   return(res)
 }
@@ -481,7 +448,6 @@ QCLayouts.MPXAssay <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   ...
 ) {
   if (missing(layout_name)) {
@@ -493,8 +459,7 @@ QCLayouts.MPXAssay <- function(
     min_average_degree = min_average_degree,
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
-    max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv
+    max_flatness = max_flatness
   )
   return(res)
 }
@@ -543,7 +508,6 @@ QCLayouts.Seurat <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   ...
 ) {
   if (missing(layout_name)) {
@@ -563,7 +527,6 @@ QCLayouts.Seurat <- function(
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
     max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv,
     ...
   )
   return(res)
@@ -575,8 +538,6 @@ QCLayouts.Seurat <- function(
 #' @param max_elongation Optional maximum allowed elongation (default: \code{NULL},
 #' not filtered on).
 #' @param max_flatness Optional maximum allowed flatness (default: \code{NULL},
-#' not filtered on).
-#' @param max_radial_cv Optional maximum allowed radial CV (default: \code{NULL},
 #' not filtered on).
 #' @param verbose Print informative messages (default: \code{TRUE}).
 #'
@@ -592,7 +553,6 @@ FilterCellsByLayout.CellGraphList <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   verbose = TRUE,
   ...
 ) {
@@ -608,7 +568,6 @@ FilterCellsByLayout.CellGraphList <- function(
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
     max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv,
     ...
   )
 
@@ -638,7 +597,6 @@ FilterCellsByLayout.MPXAssay <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   verbose = TRUE,
   ...
 ) {
@@ -654,7 +612,6 @@ FilterCellsByLayout.MPXAssay <- function(
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
     max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv,
     ...
   )
 
@@ -722,7 +679,6 @@ FilterCellsByLayout.Seurat <- function(
   max_kurtosis = 10,
   max_elongation = NULL,
   max_flatness = NULL,
-  max_radial_cv = NULL,
   verbose = TRUE,
   ...
 ) {
@@ -739,7 +695,6 @@ FilterCellsByLayout.Seurat <- function(
     max_kurtosis = max_kurtosis,
     max_elongation = max_elongation,
     max_flatness = max_flatness,
-    max_radial_cv = max_radial_cv,
     ...
   )
 
