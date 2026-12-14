@@ -278,8 +278,6 @@ ComputeLayout.CellGraph <- function(
     layout_name = layout_name
   )
 
-  .warn_failed_layout_qc(list(object), layout_name)
-
   return(object)
 }
 
@@ -328,38 +326,23 @@ ComputeLayout.CellGraphList <- function(
     cli_alert_info("Computing layouts for {sum(loaded_graphs)} graph{?s}")
   }
 
-  if (is.null(layout_name)) {
-    layout_name <- if (!is.null(custom_layout_function)) {
-      "custom"
-    } else {
-      paste0(
-        match.arg(layout_method, choices = c("spectral", "cpmds", "pmds", "wpmds")),
-        if (dim == 3) "_3d" else ""
-      )
-    }
-  }
-
   # Unloaded graphs are kept as NULL placeholders so the names are preserved
   cellgraphs[loaded_graphs] <- pblapply(cellgraphs[loaded_graphs], function(g) {
-    g <- suppressWarnings(
-      ComputeLayout(
-        g,
-        layout_method = layout_method,
-        layout_name = layout_name,
-        dim = dim,
-        normalize_layout = normalize_layout,
-        project_on_unit_sphere = project_on_unit_sphere,
-        pivots = pivots,
-        seed = seed,
-        custom_layout_function = custom_layout_function,
-        custom_layout_function_args = custom_layout_function_args,
-        ...
-      ),
-      classes = "pixelatorR_layout_qc_warning"
+    g <- ComputeLayout(
+      g,
+      layout_method = layout_method,
+      layout_name = layout_name,
+      dim = dim,
+      normalize_layout = normalize_layout,
+      project_on_unit_sphere = project_on_unit_sphere,
+      pivots = pivots,
+      seed = seed,
+      custom_layout_function = custom_layout_function,
+      custom_layout_function_args = custom_layout_function_args,
+      ...
     )
     return(g)
   }, cl = cl)
-  .warn_failed_layout_qc(cellgraphs[loaded_graphs], layout_name)
 
   return(CreateCellGraphList(cellgraphs))
 }
@@ -402,38 +385,23 @@ ComputeLayout.MPXAssay <- function(
     cli_alert_info("Computing layouts for {length(cellgraphs_loaded)} graphs")
   }
 
-  if (is.null(layout_name)) {
-    layout_name <- if (!is.null(custom_layout_function)) {
-      "custom"
-    } else {
-      paste0(
-        match.arg(layout_method, choices = c("spectral", "cpmds", "pmds", "wpmds")),
-        if (dim == 3) "_3d" else ""
-      )
-    }
-  }
-
   # Calculate layout for each cell graph object sequentially
   cellgraphs_loaded <- pblapply(cellgraphs_loaded, function(g) {
-    g <- suppressWarnings(
-      ComputeLayout(
-        g,
-        layout_method = layout_method,
-        layout_name = layout_name,
-        dim = dim,
-        normalize_layout = normalize_layout,
-        project_on_unit_sphere = project_on_unit_sphere,
-        pivots = pivots,
-        seed = seed,
-        custom_layout_function = custom_layout_function,
-        custom_layout_function_args = custom_layout_function_args,
-        ...
-      ),
-      classes = "pixelatorR_layout_qc_warning"
+    g <- ComputeLayout(
+      g,
+      layout_method = layout_method,
+      layout_name = layout_name,
+      dim = dim,
+      normalize_layout = normalize_layout,
+      project_on_unit_sphere = project_on_unit_sphere,
+      pivots = pivots,
+      seed = seed,
+      custom_layout_function = custom_layout_function,
+      custom_layout_function_args = custom_layout_function_args,
+      ...
     )
     return(g)
   }, cl = cl)
-  .warn_failed_layout_qc(cellgraphs_loaded, layout_name)
 
   slot(object, name = "cellgraphs")[names(cellgraphs_loaded)] <- cellgraphs_loaded
 
@@ -497,38 +465,23 @@ ComputeLayout.PNAAssay <- function(
     cli_alert_info("Computing layouts for {length(cellgraphs_loaded)} graphs")
   }
 
-  if (is.null(layout_name)) {
-    layout_name <- if (!is.null(custom_layout_function)) {
-      "custom"
-    } else {
-      paste0(
-        match.arg(layout_method, choices = c("spectral", "cpmds", "pmds", "wpmds")),
-        if (dim == 3) "_3d" else ""
-      )
-    }
-  }
-
   # Calculate layout for each cell graph object sequentially
   cellgraphs_loaded <- pblapply(cellgraphs_loaded, function(g) {
-    g <- suppressWarnings(
-      ComputeLayout(
-        g,
-        layout_method = layout_method,
-        layout_name = layout_name,
-        dim = dim,
-        normalize_layout = normalize_layout,
-        project_on_unit_sphere = project_on_unit_sphere,
-        pivots = pivots,
-        seed = seed,
-        custom_layout_function = custom_layout_function,
-        custom_layout_function_args = custom_layout_function_args,
-        ...
-      ),
-      classes = "pixelatorR_layout_qc_warning"
+    g <- ComputeLayout(
+      g,
+      layout_method = layout_method,
+      layout_name = layout_name,
+      dim = dim,
+      normalize_layout = normalize_layout,
+      project_on_unit_sphere = project_on_unit_sphere,
+      pivots = pivots,
+      seed = seed,
+      custom_layout_function = custom_layout_function,
+      custom_layout_function_args = custom_layout_function_args,
+      ...
     )
     return(g)
   }, cl = cl)
-  .warn_failed_layout_qc(cellgraphs_loaded, layout_name)
 
   slot(object, name = "cellgraphs")[names(cellgraphs_loaded)] <- cellgraphs_loaded
 

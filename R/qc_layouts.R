@@ -86,39 +86,6 @@ NULL
   ))
 }
 
-#' Warn when computed layouts fail quality control
-#'
-#' Counts the graphs whose \code{layout_name} layout fails the default QC
-#' thresholds and emits one warning if any fail.
-#'
-#' @param cellgraphs A list of loaded \code{CellGraph} objects.
-#' @param layout_name Name of the layout to check.
-#'
-#' @return \code{NULL}, invisibly.
-#'
-#' @keywords internal
-#' @noRd
-#'
-.warn_failed_layout_qc <- function(cellgraphs, layout_name) {
-  failed <- vapply(cellgraphs, function(cg) {
-    !QCLayouts(cg, layout_name = layout_name)$passed
-  }, logical(1))
-  n_failed <- sum(failed)
-  if (n_failed > 0) {
-    cli::cli_warn(
-      c(
-        "{n_failed} of {length(failed)} cell{?s} failed layout QC for {.val {layout_name}}.",
-        "i" = paste(
-          "Use {.fn QCLayouts} to inspect the metrics and",
-          "{.fn FilterCellsByLayout} to remove cells with failing layouts."
-        )
-      ),
-      class = "pixelatorR_layout_qc_warning"
-    )
-  }
-  return(invisible(NULL))
-}
-
 #' @param layout_name A character string naming the layout to evaluate.
 #' @param min_average_degree Minimum allowed average node degree (default: 2).
 #' @param max_kurtosis Maximum allowed node-radius excess kurtosis (default: 10).
