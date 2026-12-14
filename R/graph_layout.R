@@ -346,9 +346,9 @@ ComputeLayout.CellGraphList <- function(
   }
 
   # Unloaded graphs are kept as NULL placeholders so the names are preserved
-  cellgraphs[loaded_graphs] <- suppressWarnings(
-    pblapply(cellgraphs[loaded_graphs], function(g) {
-      g <- ComputeLayout(
+  cellgraphs[loaded_graphs] <- pblapply(cellgraphs[loaded_graphs], function(g) {
+    g <- suppressWarnings(
+      ComputeLayout(
         g,
         layout_method = layout_method,
         layout_name = layout_name,
@@ -360,11 +360,11 @@ ComputeLayout.CellGraphList <- function(
         custom_layout_function = custom_layout_function,
         custom_layout_function_args = custom_layout_function_args,
         ...
-      )
-      return(g)
-    }, cl = cl),
-    classes = "pixelatorR_layout_qc_warning"
-  )
+      ),
+      classes = "pixelatorR_layout_qc_warning"
+    )
+    return(g)
+  }, cl = cl)
   .warn_failed_layout_qc(cellgraphs[loaded_graphs], layout_name)
 
   return(CreateCellGraphList(cellgraphs))
@@ -420,9 +420,9 @@ ComputeLayout.MPXAssay <- function(
   }
 
   # Calculate layout for each cell graph object sequentially
-  cellgraphs_loaded <- suppressWarnings(
-    pblapply(cellgraphs_loaded, function(g) {
-      g <- ComputeLayout(
+  cellgraphs_loaded <- pblapply(cellgraphs_loaded, function(g) {
+    g <- suppressWarnings(
+      ComputeLayout(
         g,
         layout_method = layout_method,
         layout_name = layout_name,
@@ -434,11 +434,11 @@ ComputeLayout.MPXAssay <- function(
         custom_layout_function = custom_layout_function,
         custom_layout_function_args = custom_layout_function_args,
         ...
-      )
-      return(g)
-    }, cl = cl),
-    classes = "pixelatorR_layout_qc_warning"
-  )
+      ),
+      classes = "pixelatorR_layout_qc_warning"
+    )
+    return(g)
+  }, cl = cl)
   .warn_failed_layout_qc(cellgraphs_loaded, layout_name)
 
   slot(object, name = "cellgraphs")[names(cellgraphs_loaded)] <- cellgraphs_loaded
@@ -515,9 +515,9 @@ ComputeLayout.PNAAssay <- function(
   }
 
   # Calculate layout for each cell graph object sequentially
-  cellgraphs_loaded <- suppressWarnings(
-    pblapply(cellgraphs_loaded, function(g) {
-      g <- ComputeLayout(
+  cellgraphs_loaded <- pblapply(cellgraphs_loaded, function(g) {
+    g <- suppressWarnings(
+      ComputeLayout(
         g,
         layout_method = layout_method,
         layout_name = layout_name,
@@ -529,11 +529,11 @@ ComputeLayout.PNAAssay <- function(
         custom_layout_function = custom_layout_function,
         custom_layout_function_args = custom_layout_function_args,
         ...
-      )
-      return(g)
-    }, cl = cl),
-    classes = "pixelatorR_layout_qc_warning"
-  )
+      ),
+      classes = "pixelatorR_layout_qc_warning"
+    )
+    return(g)
+  }, cl = cl)
   .warn_failed_layout_qc(cellgraphs_loaded, layout_name)
 
   slot(object, name = "cellgraphs")[names(cellgraphs_loaded)] <- cellgraphs_loaded
