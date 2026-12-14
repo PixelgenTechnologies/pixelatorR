@@ -174,14 +174,21 @@ QCLayouts.CellGraph <- function(
     qc <- .compute_layout_qc(slot(object, name = "cellgraph"), ly)
   }
 
-  passed <- !is.na(qc$average_degree) &&
+  coord_cols <- intersect(c("x", "y", "z"), colnames(ly))
+  coords_valid <- length(coord_cols) >= 2L &&
+    all(vapply(ly[, coord_cols, drop = FALSE], function(col) {
+      is.numeric(col) && all(is.finite(col))
+    }, logical(1)))
+
+  passed <- coords_valid &&
+    !is.na(qc$average_degree) &&
     qc$average_degree >= min_average_degree &&
     (is.na(qc$kurtosis) || qc$kurtosis <= max_kurtosis)
   if (!is.null(max_elongation)) {
-    passed <- passed && !is.na(qc$elongation) && qc$elongation <= max_elongation
+    passed <- passed && (is.na(qc$elongation) || qc$elongation <= max_elongation)
   }
   if (!is.null(max_flatness)) {
-    passed <- passed && !is.na(qc$flatness) && qc$flatness <= max_flatness
+    passed <- passed && (is.na(qc$flatness) || qc$flatness <= max_flatness)
   }
 
   res <- tibble::tibble(
