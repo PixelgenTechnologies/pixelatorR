@@ -20,14 +20,6 @@ test_that("QCLayouts works as expected", {
     dplyr::select(qc_seur[1, ], -component)
   )
 
-  # Recomputes metrics when layout_qc attribute is absent
-  cg_no_attr <- cgl[[1]]
-  attr(slot(cg_no_attr, "layout")[["cpmds_3d"]], "layout_qc") <- NULL
-  expect_equal(
-    QCLayouts(cg_no_attr, layout_name = "cpmds_3d"),
-    QCLayouts(cgl[[1]], layout_name = "cpmds_3d")
-  )
-
   # Optional elongation / flatness thresholds
   qc_strict <- QCLayouts(seur, layout_name = "cpmds_3d", max_elongation = 0.2, max_flatness = 0.3)
   expect_equal(
@@ -89,7 +81,7 @@ test_that("FilterCellsByLayout works as expected", {
   )
 })
 
-test_that("ComputeLayout attaches layout_qc and warns on failing layouts", {
+test_that("ComputeLayout warns on failing layouts", {
   seur <- ReadPNA_Seurat(minimal_pna_pxl_file(), verbose = FALSE)
   seur <- LoadCellGraphs(seur, cells = colnames(seur)[1:2], force = TRUE, verbose = FALSE)
   cgl <- CellGraphs(seur)[1:2]
@@ -109,9 +101,8 @@ test_that("ComputeLayout attaches layout_qc and warns on failing layouts", {
     ),
     class = "pixelatorR_layout_qc_warning"
   )
-  qc_attr <- attr(slot(cg_spiky, "layout")[["custom"]], "layout_qc")
-  expect_equal(names(qc_attr), c("average_degree", "kurtosis", "elongation", "flatness"))
-  expect_gt(qc_attr$kurtosis, 10)
+  expect_null(attr(slot(cg_spiky, "layout")[["custom"]], "layout_qc"))
+  expect_gt(QCLayouts(cg_spiky, layout_name = "custom")$kurtosis, 10)
 
   # List method emits one summary warning, not one per cell
   warnings_seen <- character()

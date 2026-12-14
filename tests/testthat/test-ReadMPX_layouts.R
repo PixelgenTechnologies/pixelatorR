@@ -41,7 +41,6 @@ test_that("ReadMPX_layouts works as expected", {
       name = pixelatorR:::.strip_bipartite_node_suffix(expected_cg@nodes),
       .before = 1
     )
-  attr(expected_layout, "layout_qc") <- NULL
   expect_equal(layouts$pmds_3d[[1]], expected_layout)
 })
 

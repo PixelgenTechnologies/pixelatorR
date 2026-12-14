@@ -65,7 +65,6 @@ for (assay_version in c("v3", "v5")) {
     )
     expect_lt(.row_names_info(layouts[[1]]), 0L)
     expected_mpx_layout <- CellGraphs(seur_obj_mpx_subset)[[colnames(seur_obj_mpx_precomputed)[1]]]@layout[["pmds_3d"]]
-    attr(expected_mpx_layout, "layout_qc") <- NULL
     expect_equal(
       tibble::as_tibble(layouts[[1]]),
       tibble::as_tibble(expected_mpx_layout)

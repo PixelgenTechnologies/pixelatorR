@@ -2096,9 +2096,7 @@ subset.CellGraph <- function(
       slot(object, "layout") <- .align_layout_list(layouts, node_names, call = call)
     } else {
       slot(object, "layout") <- lapply(layouts, function(ly) {
-        ly <- .drop_row_ids(ly[idx, , drop = FALSE])
-        attr(ly, "layout_qc") <- NULL
-        ly
+        .drop_row_ids(ly[idx, , drop = FALSE])
       })
     }
   }

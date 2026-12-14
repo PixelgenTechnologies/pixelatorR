@@ -271,18 +271,12 @@ ComputeLayout.CellGraph <- function(
     slot(object, name = "layout") <- list()
   }
 
-  # Add layout to CellGraph layout slot, aligned to graph node names, with its
-  # quality control metrics attached
-  aligned_layout <- .align_layout(
+  # Add layout to CellGraph layout slot, aligned to graph node names
+  slot(object, name = "layout")[[layout_name]] <- .align_layout(
     layout,
     node_names = .cg_node_names(slot(object, name = "cellgraph")),
     layout_name = layout_name
   )
-  attr(aligned_layout, "layout_qc") <- .compute_layout_qc(
-    slot(object, name = "cellgraph"),
-    aligned_layout
-  )
-  slot(object, name = "layout")[[layout_name]] <- aligned_layout
 
   .warn_failed_layout_qc(list(object), layout_name)
 

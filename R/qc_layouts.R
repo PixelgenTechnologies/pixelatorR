@@ -166,13 +166,7 @@ QCLayouts.CellGraph <- function(
   }
 
   ly <- layouts[[layout_name]]
-  cached_qc <- attr(ly, "layout_qc")
-  required_fields <- c("average_degree", "kurtosis", "elongation", "flatness")
-  if (is.list(cached_qc) && all(required_fields %in% names(cached_qc))) {
-    qc <- cached_qc
-  } else {
-    qc <- .compute_layout_qc(slot(object, name = "cellgraph"), ly)
-  }
+  qc <- .compute_layout_qc(slot(object, name = "cellgraph"), ly)
 
   coord_cols <- intersect(c("x", "y", "z"), colnames(ly))
   coords_valid <- length(coord_cols) >= 2L &&
