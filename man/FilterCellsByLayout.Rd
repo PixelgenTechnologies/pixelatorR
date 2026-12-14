@@ -4,9 +4,6 @@
 \name{FilterCellsByLayout}
 \alias{FilterCellsByLayout}
 \alias{FilterCellsByLayout.CellGraphList}
-\alias{FilterCellsByLayout.MPXAssay}
-\alias{FilterCellsByLayout.CellGraphAssay}
-\alias{FilterCellsByLayout.CellGraphAssay5}
 \alias{FilterCellsByLayout.PNAAssay}
 \alias{FilterCellsByLayout.PNAAssay5}
 \alias{FilterCellsByLayout.Seurat}
@@ -15,39 +12,6 @@
 FilterCellsByLayout(object, ...)
 
 \method{FilterCellsByLayout}{CellGraphList}(
-  object,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  verbose = TRUE,
-  ...
-)
-
-\method{FilterCellsByLayout}{MPXAssay}(
-  object,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  verbose = TRUE,
-  ...
-)
-
-\method{FilterCellsByLayout}{CellGraphAssay}(
-  object,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  verbose = TRUE,
-  ...
-)
-
-\method{FilterCellsByLayout}{CellGraphAssay5}(
   object,
   layout_name,
   min_average_degree = 2,

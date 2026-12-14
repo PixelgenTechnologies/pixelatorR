@@ -5,9 +5,6 @@
 \alias{QCLayouts}
 \alias{QCLayouts.CellGraph}
 \alias{QCLayouts.CellGraphList}
-\alias{QCLayouts.MPXAssay}
-\alias{QCLayouts.CellGraphAssay}
-\alias{QCLayouts.CellGraphAssay5}
 \alias{QCLayouts.PNAAssay}
 \alias{QCLayouts.PNAAssay5}
 \alias{QCLayouts.Seurat}
@@ -26,36 +23,6 @@ QCLayouts(object, ...)
 )
 
 \method{QCLayouts}{CellGraphList}(
-  object,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  ...
-)
-
-\method{QCLayouts}{MPXAssay}(
-  object,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  ...
-)
-
-\method{QCLayouts}{CellGraphAssay}(
-  object,
-  layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
-  max_elongation = NULL,
-  max_flatness = NULL,
-  ...
-)
-
-\method{QCLayouts}{CellGraphAssay5}(
   object,
   layout_name,
   min_average_degree = 2,

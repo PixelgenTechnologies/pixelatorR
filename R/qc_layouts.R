@@ -224,11 +224,11 @@ QCLayouts.CellGraphList <- function(
 }
 
 #' @rdname QCLayouts
-#' @method QCLayouts MPXAssay
+#' @method QCLayouts PNAAssay
 #'
 #' @export
 #'
-QCLayouts.MPXAssay <- function(
+QCLayouts.PNAAssay <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -251,27 +251,6 @@ QCLayouts.MPXAssay <- function(
   )
   return(res)
 }
-
-#' @rdname QCLayouts
-#' @method QCLayouts CellGraphAssay
-#' @docType methods
-#' @export
-#'
-QCLayouts.CellGraphAssay <- QCLayouts.MPXAssay
-
-#' @rdname QCLayouts
-#' @method QCLayouts CellGraphAssay5
-#' @docType methods
-#' @export
-#'
-QCLayouts.CellGraphAssay5 <- QCLayouts.MPXAssay
-
-#' @rdname QCLayouts
-#' @method QCLayouts PNAAssay
-#'
-#' @export
-#'
-QCLayouts.PNAAssay <- QCLayouts.MPXAssay
 
 #' @rdname QCLayouts
 #' @method QCLayouts PNAAssay5
@@ -305,7 +284,7 @@ QCLayouts.Seurat <- function(
   pixel_assay <- object[[assay]]
   assert_class(
     pixel_assay,
-    classes = c("CellGraphAssay", "CellGraphAssay5", "PNAAssay", "PNAAssay5")
+    classes = c("PNAAssay", "PNAAssay5")
   )
 
   res <- QCLayouts(
@@ -375,11 +354,11 @@ FilterCellsByLayout.CellGraphList <- function(
 }
 
 #' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout MPXAssay
+#' @method FilterCellsByLayout PNAAssay
 #'
 #' @export
 #'
-FilterCellsByLayout.MPXAssay <- function(
+FilterCellsByLayout.PNAAssay <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -424,27 +403,6 @@ FilterCellsByLayout.MPXAssay <- function(
 
   return(subset(object, cells = keep_cells))
 }
-
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout CellGraphAssay
-#' @docType methods
-#' @export
-#'
-FilterCellsByLayout.CellGraphAssay <- FilterCellsByLayout.MPXAssay
-
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout CellGraphAssay5
-#' @docType methods
-#' @export
-#'
-FilterCellsByLayout.CellGraphAssay5 <- FilterCellsByLayout.MPXAssay
-
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout PNAAssay
-#'
-#' @export
-#'
-FilterCellsByLayout.PNAAssay <- FilterCellsByLayout.MPXAssay
 
 #' @rdname FilterCellsByLayout
 #' @method FilterCellsByLayout PNAAssay5
