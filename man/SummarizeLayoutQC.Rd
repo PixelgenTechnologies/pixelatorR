@@ -15,8 +15,8 @@ SummarizeLayoutQC(object, ...)
 \method{SummarizeLayoutQC}{CellGraph}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -25,8 +25,8 @@ SummarizeLayoutQC(object, ...)
 \method{SummarizeLayoutQC}{CellGraphList}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -35,8 +35,8 @@ SummarizeLayoutQC(object, ...)
 \method{SummarizeLayoutQC}{PNAAssay}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -45,8 +45,8 @@ SummarizeLayoutQC(object, ...)
 \method{SummarizeLayoutQC}{PNAAssay5}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -56,8 +56,8 @@ SummarizeLayoutQC(object, ...)
   object,
   layout_name,
   assay = NULL,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -70,9 +70,9 @@ SummarizeLayoutQC(object, ...)
 
 \item{layout_name}{A character string naming the layout to evaluate.}
 
-\item{min_average_degree}{Minimum allowed average node degree (default: 2).}
+\item{min_average_degree}{Minimum allowed average node degree (default: 2.5).}
 
-\item{max_kurtosis}{Maximum allowed node-radius excess kurtosis (default: 10).}
+\item{max_kurtosis}{Maximum allowed node-radius excess kurtosis (default: 5).}
 
 \item{max_elongation}{Optional maximum allowed elongation (default: \code{NULL},
 not filtered on).}

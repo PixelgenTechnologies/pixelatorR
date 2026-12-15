@@ -87,8 +87,8 @@ NULL
 }
 
 #' @param layout_name A character string naming the layout to evaluate.
-#' @param min_average_degree Minimum allowed average node degree (default: 2).
-#' @param max_kurtosis Maximum allowed node-radius excess kurtosis (default: 10).
+#' @param min_average_degree Minimum allowed average node degree (default: 2.5).
+#' @param max_kurtosis Maximum allowed node-radius excess kurtosis (default: 5).
 #' @param max_elongation Optional maximum allowed elongation (default: \code{NULL},
 #' not filtered on).
 #' @param max_flatness Optional maximum allowed flatness (default: \code{NULL},
@@ -102,8 +102,8 @@ NULL
 SummarizeLayoutQC.CellGraph <- function(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -171,8 +171,8 @@ SummarizeLayoutQC.CellGraph <- function(
 SummarizeLayoutQC.CellGraphList <- function(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -231,8 +231,8 @@ SummarizeLayoutQC.CellGraphList <- function(
 SummarizeLayoutQC.PNAAssay <- function(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -271,8 +271,8 @@ SummarizeLayoutQC.Seurat <- function(
   object,
   layout_name,
   assay = NULL,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   ...
@@ -300,8 +300,8 @@ SummarizeLayoutQC.Seurat <- function(
 }
 
 #' @param layout_name A character string naming the layout to evaluate.
-#' @param min_average_degree Minimum allowed average node degree (default: 2).
-#' @param max_kurtosis Maximum allowed node-radius excess kurtosis (default: 10).
+#' @param min_average_degree Minimum allowed average node degree (default: 2.5).
+#' @param max_kurtosis Maximum allowed node-radius excess kurtosis (default: 5).
 #' @param max_elongation Optional maximum allowed elongation (default: \code{NULL},
 #' not filtered on).
 #' @param max_flatness Optional maximum allowed flatness (default: \code{NULL},
@@ -316,8 +316,8 @@ SummarizeLayoutQC.Seurat <- function(
 FilterCellsByLayoutQC.CellGraphList <- function(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,
@@ -361,8 +361,8 @@ FilterCellsByLayoutQC.CellGraphList <- function(
 FilterCellsByLayoutQC.PNAAssay <- function(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,
@@ -423,8 +423,8 @@ FilterCellsByLayoutQC.Seurat <- function(
   object,
   layout_name,
   assay = NULL,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,

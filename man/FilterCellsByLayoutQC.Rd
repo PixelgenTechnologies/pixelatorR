@@ -14,8 +14,8 @@ FilterCellsByLayoutQC(object, ...)
 \method{FilterCellsByLayoutQC}{CellGraphList}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,
@@ -25,8 +25,8 @@ FilterCellsByLayoutQC(object, ...)
 \method{FilterCellsByLayoutQC}{PNAAssay}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,
@@ -36,8 +36,8 @@ FilterCellsByLayoutQC(object, ...)
 \method{FilterCellsByLayoutQC}{PNAAssay5}(
   object,
   layout_name,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,
@@ -48,8 +48,8 @@ FilterCellsByLayoutQC(object, ...)
   object,
   layout_name,
   assay = NULL,
-  min_average_degree = 2,
-  max_kurtosis = 10,
+  min_average_degree = 2.5,
+  max_kurtosis = 5,
   max_elongation = NULL,
   max_flatness = NULL,
   verbose = TRUE,
@@ -63,9 +63,9 @@ FilterCellsByLayoutQC(object, ...)
 
 \item{layout_name}{A character string naming the layout to evaluate.}
 
-\item{min_average_degree}{Minimum allowed average node degree (default: 2).}
+\item{min_average_degree}{Minimum allowed average node degree (default: 2.5).}
 
-\item{max_kurtosis}{Maximum allowed node-radius excess kurtosis (default: 10).}
+\item{max_kurtosis}{Maximum allowed node-radius excess kurtosis (default: 5).}
 
 \item{max_elongation}{Optional maximum allowed elongation (default: \code{NULL},
 not filtered on).}

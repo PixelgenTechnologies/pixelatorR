@@ -10,7 +10,8 @@ test_that("SummarizeLayoutQC works as expected", {
     c("component", "layout_name", "average_degree", "kurtosis", "elongation", "flatness", "passed")
   )
   expect_equal(qc_seur$component, colnames(seur)[1:2])
-  expect_equal(qc_seur$passed, c(TRUE, TRUE))
+  # Cell 1 has kurtosis ~0.35 (passes), cell 2 has kurtosis ~5.04 (fails the default of 5)
+  expect_equal(qc_seur$passed, c(TRUE, FALSE))
 
   # CellGraphList and CellGraph methods match Seurat output
   cgl <- CellGraphs(seur)
