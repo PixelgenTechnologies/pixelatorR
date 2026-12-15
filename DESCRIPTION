@@ -41,7 +41,7 @@ Imports:
     lifecycle,
     R6,
     DBI,
-    duckdb (>= 1.5.0),
+    duckdb (>= 2.0.1),
     bit64
 Suggests:
     Seurat (>= 5.0.0),
