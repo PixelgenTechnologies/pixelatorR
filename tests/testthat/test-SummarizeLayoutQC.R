@@ -1,9 +1,9 @@
-test_that("QCLayouts works as expected", {
+test_that("SummarizeLayoutQC works as expected", {
   seur <- ReadPNA_Seurat(minimal_pna_pxl_file(), verbose = FALSE) |>
     LoadCellGraphs(cells = colnames(ReadPNA_Seurat(minimal_pna_pxl_file(), verbose = FALSE))[1:2], force = TRUE, verbose = FALSE) |>
     ComputeLayout(layout_method = "cpmds", verbose = FALSE)
 
-  qc_seur <- QCLayouts(seur, layout_name = "cpmds_3d")
+  qc_seur <- SummarizeLayoutQC(seur, layout_name = "cpmds_3d")
   expect_s3_class(qc_seur, "tbl_df")
   expect_equal(
     colnames(qc_seur),
@@ -14,14 +14,14 @@ test_that("QCLayouts works as expected", {
 
   # CellGraphList and CellGraph methods match Seurat output
   cgl <- CellGraphs(seur)
-  expect_equal(QCLayouts(cgl, layout_name = "cpmds_3d"), qc_seur)
+  expect_equal(SummarizeLayoutQC(cgl, layout_name = "cpmds_3d"), qc_seur)
   expect_equal(
-    QCLayouts(cgl[[1]], layout_name = "cpmds_3d"),
+    SummarizeLayoutQC(cgl[[1]], layout_name = "cpmds_3d"),
     dplyr::select(qc_seur[1, ], -component)
   )
 
   # Optional elongation / flatness thresholds
-  qc_strict <- QCLayouts(seur, layout_name = "cpmds_3d", max_elongation = 0.2, max_flatness = 0.3)
+  qc_strict <- SummarizeLayoutQC(seur, layout_name = "cpmds_3d", max_elongation = 0.2, max_flatness = 0.3)
   expect_equal(
     qc_strict$passed,
     qc_seur$elongation <= 0.2 & qc_seur$flatness <= 0.3
@@ -35,16 +35,16 @@ test_that("QCLayouts works as expected", {
     custom_layout_function_args = list(dim = 3),
     layout_name = "zero_3d"
   )
-  qc_zero <- QCLayouts(cg_zero, layout_name = "zero_3d")
+  qc_zero <- SummarizeLayoutQC(cg_zero, layout_name = "zero_3d")
   expect_true(is.na(qc_zero$kurtosis))
   expect_true(qc_zero$passed)
 
   # Missing or invalid layout_name errors
-  expect_error(QCLayouts(seur))
-  expect_error(QCLayouts(cgl[[1]], layout_name = "nonexistent"))
+  expect_error(SummarizeLayoutQC(seur))
+  expect_error(SummarizeLayoutQC(cgl[[1]], layout_name = "nonexistent"))
 })
 
-test_that("FilterCellsByLayout works as expected", {
+test_that("FilterCellsByLayoutQC works as expected", {
   seur <- ReadPNA_Seurat(minimal_pna_pxl_file(), verbose = FALSE)
   all_cells <- colnames(seur)
 
@@ -53,7 +53,7 @@ test_that("FilterCellsByLayout works as expected", {
     ComputeLayout(layout_method = "cpmds", verbose = FALSE)
 
   # Cell 1 has kurtosis ~0.35, cell 2 has kurtosis ~5.04; cutoff 3 drops only cell 2
-  seur_filtered <- FilterCellsByLayout(
+  seur_filtered <- FilterCellsByLayoutQC(
     seur,
     layout_name = "cpmds_3d",
     max_kurtosis = 3,
@@ -62,7 +62,7 @@ test_that("FilterCellsByLayout works as expected", {
   expect_equal(colnames(seur_filtered), setdiff(all_cells, all_cells[2]))
 
   # CellGraphList preserves unloaded placeholders and removes only failing loaded cells
-  cgl_filtered <- FilterCellsByLayout(
+  cgl_filtered <- FilterCellsByLayoutQC(
     CellGraphs(seur),
     layout_name = "cpmds_3d",
     max_kurtosis = 3,
@@ -72,11 +72,11 @@ test_that("FilterCellsByLayout works as expected", {
 
   # Assay method works and aborts if all cells fail
   expect_equal(
-    colnames(FilterCellsByLayout(seur[["PNA"]], layout_name = "cpmds_3d", max_kurtosis = 3, verbose = FALSE)),
+    colnames(FilterCellsByLayoutQC(seur[["PNA"]], layout_name = "cpmds_3d", max_kurtosis = 3, verbose = FALSE)),
     setdiff(all_cells, all_cells[2])
   )
   seur_loaded_only <- subset(seur, cells = all_cells[1:2])
   expect_error(
-    FilterCellsByLayout(seur_loaded_only, layout_name = "cpmds_3d", max_kurtosis = -10, verbose = FALSE)
+    FilterCellsByLayoutQC(seur_loaded_only, layout_name = "cpmds_3d", max_kurtosis = -10, verbose = FALSE)
   )
 })

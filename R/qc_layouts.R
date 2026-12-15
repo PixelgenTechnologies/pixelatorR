@@ -94,12 +94,12 @@ NULL
 #' @param max_flatness Optional maximum allowed flatness (default: \code{NULL},
 #' not filtered on).
 #'
-#' @rdname QCLayouts
-#' @method QCLayouts CellGraph
+#' @rdname SummarizeLayoutQC
+#' @method SummarizeLayoutQC CellGraph
 #'
 #' @export
 #'
-QCLayouts.CellGraph <- function(
+SummarizeLayoutQC.CellGraph <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -163,12 +163,12 @@ QCLayouts.CellGraph <- function(
   return(res)
 }
 
-#' @rdname QCLayouts
-#' @method QCLayouts CellGraphList
+#' @rdname SummarizeLayoutQC
+#' @method SummarizeLayoutQC CellGraphList
 #'
 #' @export
 #'
-QCLayouts.CellGraphList <- function(
+SummarizeLayoutQC.CellGraphList <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -208,7 +208,7 @@ QCLayouts.CellGraphList <- function(
   }
 
   res <- lapply(seq_along(loaded_graphs), function(i) {
-    QCLayouts(
+    SummarizeLayoutQC(
       loaded_graphs[[i]],
       layout_name = layout_name,
       min_average_degree = min_average_degree,
@@ -223,12 +223,12 @@ QCLayouts.CellGraphList <- function(
   return(res)
 }
 
-#' @rdname QCLayouts
-#' @method QCLayouts PNAAssay
+#' @rdname SummarizeLayoutQC
+#' @method SummarizeLayoutQC PNAAssay
 #'
 #' @export
 #'
-QCLayouts.PNAAssay <- function(
+SummarizeLayoutQC.PNAAssay <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -240,7 +240,7 @@ QCLayouts.PNAAssay <- function(
   if (missing(layout_name)) {
     cli::cli_abort(c("x" = "{.arg layout_name} must be specified."))
   }
-  res <- QCLayouts(
+  res <- SummarizeLayoutQC(
     CreateCellGraphList(slot(object, name = "cellgraphs")),
     layout_name = layout_name,
     min_average_degree = min_average_degree,
@@ -252,22 +252,22 @@ QCLayouts.PNAAssay <- function(
   return(res)
 }
 
-#' @rdname QCLayouts
-#' @method QCLayouts PNAAssay5
+#' @rdname SummarizeLayoutQC
+#' @method SummarizeLayoutQC PNAAssay5
 #' @docType methods
 #' @export
 #'
-QCLayouts.PNAAssay5 <- QCLayouts.PNAAssay
+SummarizeLayoutQC.PNAAssay5 <- SummarizeLayoutQC.PNAAssay
 
 #' @param assay Name of assay to evaluate layouts for. Defaults to the
 #' \code{DefaultAssay(object)}.
 #'
-#' @rdname QCLayouts
-#' @method QCLayouts Seurat
+#' @rdname SummarizeLayoutQC
+#' @method SummarizeLayoutQC Seurat
 #'
 #' @export
 #'
-QCLayouts.Seurat <- function(
+SummarizeLayoutQC.Seurat <- function(
   object,
   layout_name,
   assay = NULL,
@@ -287,7 +287,7 @@ QCLayouts.Seurat <- function(
     classes = c("PNAAssay", "PNAAssay5")
   )
 
-  res <- QCLayouts(
+  res <- SummarizeLayoutQC(
     pixel_assay,
     layout_name = layout_name,
     min_average_degree = min_average_degree,
@@ -308,12 +308,12 @@ QCLayouts.Seurat <- function(
 #' not filtered on).
 #' @param verbose Print informative messages (default: \code{TRUE}).
 #'
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout CellGraphList
+#' @rdname FilterCellsByLayoutQC
+#' @method FilterCellsByLayoutQC CellGraphList
 #'
 #' @export
 #'
-FilterCellsByLayout.CellGraphList <- function(
+FilterCellsByLayoutQC.CellGraphList <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -328,7 +328,7 @@ FilterCellsByLayout.CellGraphList <- function(
   }
   assert_single_value(verbose, type = "bool")
 
-  qc <- QCLayouts(
+  qc <- SummarizeLayoutQC(
     object,
     layout_name = layout_name,
     min_average_degree = min_average_degree,
@@ -353,12 +353,12 @@ FilterCellsByLayout.CellGraphList <- function(
   return(object[keep_cells])
 }
 
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout PNAAssay
+#' @rdname FilterCellsByLayoutQC
+#' @method FilterCellsByLayoutQC PNAAssay
 #'
 #' @export
 #'
-FilterCellsByLayout.PNAAssay <- function(
+FilterCellsByLayoutQC.PNAAssay <- function(
   object,
   layout_name,
   min_average_degree = 2,
@@ -373,7 +373,7 @@ FilterCellsByLayout.PNAAssay <- function(
   }
   assert_single_value(verbose, type = "bool")
 
-  qc <- QCLayouts(
+  qc <- SummarizeLayoutQC(
     object,
     layout_name = layout_name,
     min_average_degree = min_average_degree,
@@ -404,22 +404,22 @@ FilterCellsByLayout.PNAAssay <- function(
   return(subset(object, cells = keep_cells))
 }
 
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout PNAAssay5
+#' @rdname FilterCellsByLayoutQC
+#' @method FilterCellsByLayoutQC PNAAssay5
 #' @docType methods
 #' @export
 #'
-FilterCellsByLayout.PNAAssay5 <- FilterCellsByLayout.PNAAssay
+FilterCellsByLayoutQC.PNAAssay5 <- FilterCellsByLayoutQC.PNAAssay
 
 #' @param assay Name of assay to evaluate layouts for. Defaults to the
 #' \code{DefaultAssay(object)}.
 #'
-#' @rdname FilterCellsByLayout
-#' @method FilterCellsByLayout Seurat
+#' @rdname FilterCellsByLayoutQC
+#' @method FilterCellsByLayoutQC Seurat
 #'
 #' @export
 #'
-FilterCellsByLayout.Seurat <- function(
+FilterCellsByLayoutQC.Seurat <- function(
   object,
   layout_name,
   assay = NULL,
@@ -435,7 +435,7 @@ FilterCellsByLayout.Seurat <- function(
   }
   assert_single_value(verbose, type = "bool")
 
-  qc <- QCLayouts(
+  qc <- SummarizeLayoutQC(
     object,
     layout_name = layout_name,
     assay = assay,

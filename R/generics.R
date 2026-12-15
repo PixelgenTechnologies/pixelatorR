@@ -279,7 +279,7 @@ FetchLayoutData <- function(
 #' @param object An object
 #' @param ... Additional parameters passed to other methods
 #'
-#' @rdname QCLayouts
+#' @rdname SummarizeLayoutQC
 #'
 #' @return A \code{tbl_df} with columns \code{layout_name},
 #' \code{average_degree}, \code{kurtosis}, \code{elongation}, \code{flatness},
@@ -288,33 +288,33 @@ FetchLayoutData <- function(
 #'
 #' @export
 #'
-QCLayouts <- function(
+SummarizeLayoutQC <- function(
   object,
   ...
 ) {
-  UseMethod(generic = "QCLayouts", object = object)
+  UseMethod(generic = "SummarizeLayoutQC", object = object)
 }
 
 #' Filter cells by layout quality control
 #'
 #' Removes cells whose specified layout fails quality control thresholds
-#' computed by \code{\link{QCLayouts}}.
+#' computed by \code{\link{SummarizeLayoutQC}}.
 #'
 #' @param object An object
 #' @param ... Additional parameters passed to other methods
 #'
-#' @rdname FilterCellsByLayout
+#' @rdname FilterCellsByLayoutQC
 #'
 #' @return The input object subsetted to cells whose specified layout passes
 #' quality control.
 #'
 #' @export
 #'
-FilterCellsByLayout <- function(
+FilterCellsByLayoutQC <- function(
   object,
   ...
 ) {
-  UseMethod(generic = "FilterCellsByLayout", object = object)
+  UseMethod(generic = "FilterCellsByLayoutQC", object = object)
 }
 
 #' Compute local proximity scores
