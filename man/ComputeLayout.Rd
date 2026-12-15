@@ -204,9 +204,12 @@ is provided.}
 \item{verbose}{Print messages}
 
 \item{cl}{An integer to indicate number of child-processes (integer values are ignored
-on Windows) for parallel evaluations. See Details on performance
-in the documentation for \code{pbapply}. The default is NULL,
-which means that no parallelization is used.}
+on Windows) for parallel evaluations, or a PSOCK cluster from
+\code{parallel::makeCluster()}. See Details on performance in the documentation
+for \code{pbapply}. The default is NULL, which means that no parallelization
+is used. For PSOCK clusters, only \code{tbl_graph} objects are sent to workers
+(not full \code{CellGraph} objects), and work is chunked into a small number of
+batches to reduce serialization overhead.}
 
 \item{assay}{Name of assay to compute layouts for}
 }

@@ -170,10 +170,11 @@ ComputeLayout.tbl_graph <- function(
         layout_function(dim = dim, pivots = pivots, ...)
     }
 
+    # Built-in layout methods return an N x dim matrix; convert directly to the
+    # coordinate tibble. Avoid materializing all vertex attributes only to drop
+    # them again (previously bind_cols(object %N>% as_tibble()) + select()).
     layout <- layout |>
-      as_tibble(.name_repair = function(x) c("x", "y", "z")[seq_len(dim)]) |>
-      bind_cols(object %N>% as_tibble()) |>
-      select(any_of(c("x", "y", "z")))
+      as_tibble(.name_repair = function(x) c("x", "y", "z")[seq_len(dim)])
   }
 
   # Project to unit sphere
@@ -241,18 +242,12 @@ ComputeLayout.CellGraph <- function(
   custom_layout_function_args = NULL,
   ...
 ) {
-  if (is.null(custom_layout_function) && is.null(layout_name)) {
-    layout_name <- match.arg(layout_method, choices = c("spectral", "cpmds", "pmds", "wpmds"))
-    # Add suffix _3d if dim = 3
-    if (dim == 3) {
-      layout_name <- paste0(layout_name, "_3d")
-    }
-  }
-  if (!is.null(custom_layout_function) && is.null(layout_name)) {
-    layout_name <- "custom"
-  }
-
-  assert_single_value(layout_name, type = "string", allow_null = TRUE)
+  layout_name <- .resolve_layout_name(
+    layout_method = layout_method,
+    layout_name = layout_name,
+    dim = dim,
+    custom_layout_function = custom_layout_function
+  )
 
   layout <-
     ComputeLayout(
@@ -272,19 +267,27 @@ ComputeLayout.CellGraph <- function(
   }
 
   # Add layout to CellGraph layout slot, aligned to graph node names
-  slot(object, name = "layout")[[layout_name]] <- .align_layout(
+  layout_qc <- attr(layout, "layout_qc")
+  aligned <- .align_layout(
     layout,
     node_names = .cg_node_names(slot(object, name = "cellgraph")),
     layout_name = layout_name
   )
+  if (!is.null(layout_qc)) {
+    attr(aligned, "layout_qc") <- layout_qc
+  }
+  slot(object, name = "layout")[[layout_name]] <- aligned
 
   return(object)
 }
 
 #' @param cl An integer to indicate number of child-processes (integer values are ignored
-#' on Windows) for parallel evaluations. See Details on performance
-#' in the documentation for \code{pbapply}. The default is NULL,
-#' which means that no parallelization is used.
+#' on Windows) for parallel evaluations, or a PSOCK cluster from
+#' \code{parallel::makeCluster()}. See Details on performance in the documentation
+#' for \code{pbapply}. The default is NULL, which means that no parallelization
+#' is used. For PSOCK clusters, only \code{tbl_graph} objects are sent to workers
+#' (not full \code{CellGraph} objects), and work is chunked into a small number of
+#' batches to reduce serialization overhead.
 #' @param verbose Print messages
 #'
 #' @rdname ComputeLayout
@@ -327,22 +330,20 @@ ComputeLayout.CellGraphList <- function(
   }
 
   # Unloaded graphs are kept as NULL placeholders so the names are preserved
-  cellgraphs[loaded_graphs] <- pblapply(cellgraphs[loaded_graphs], function(g) {
-    g <- ComputeLayout(
-      g,
-      layout_method = layout_method,
-      layout_name = layout_name,
-      dim = dim,
-      normalize_layout = normalize_layout,
-      project_on_unit_sphere = project_on_unit_sphere,
-      pivots = pivots,
-      seed = seed,
-      custom_layout_function = custom_layout_function,
-      custom_layout_function_args = custom_layout_function_args,
-      ...
-    )
-    return(g)
-  }, cl = cl)
+  cellgraphs[loaded_graphs] <- .compute_layout_on_cellgraphs(
+    cellgraphs = cellgraphs[loaded_graphs],
+    layout_method = layout_method,
+    layout_name = layout_name,
+    dim = dim,
+    normalize_layout = normalize_layout,
+    project_on_unit_sphere = project_on_unit_sphere,
+    pivots = pivots,
+    seed = seed,
+    custom_layout_function = custom_layout_function,
+    custom_layout_function_args = custom_layout_function_args,
+    cl = cl,
+    ...
+  )
 
   return(CreateCellGraphList(cellgraphs))
 }
@@ -385,23 +386,20 @@ ComputeLayout.MPXAssay <- function(
     cli_alert_info("Computing layouts for {length(cellgraphs_loaded)} graphs")
   }
 
-  # Calculate layout for each cell graph object sequentially
-  cellgraphs_loaded <- pblapply(cellgraphs_loaded, function(g) {
-    g <- ComputeLayout(
-      g,
-      layout_method = layout_method,
-      layout_name = layout_name,
-      dim = dim,
-      normalize_layout = normalize_layout,
-      project_on_unit_sphere = project_on_unit_sphere,
-      pivots = pivots,
-      seed = seed,
-      custom_layout_function = custom_layout_function,
-      custom_layout_function_args = custom_layout_function_args,
-      ...
-    )
-    return(g)
-  }, cl = cl)
+  cellgraphs_loaded <- .compute_layout_on_cellgraphs(
+    cellgraphs = cellgraphs_loaded,
+    layout_method = layout_method,
+    layout_name = layout_name,
+    dim = dim,
+    normalize_layout = normalize_layout,
+    project_on_unit_sphere = project_on_unit_sphere,
+    pivots = pivots,
+    seed = seed,
+    custom_layout_function = custom_layout_function,
+    custom_layout_function_args = custom_layout_function_args,
+    cl = cl,
+    ...
+  )
 
   slot(object, name = "cellgraphs")[names(cellgraphs_loaded)] <- cellgraphs_loaded
 
@@ -465,23 +463,20 @@ ComputeLayout.PNAAssay <- function(
     cli_alert_info("Computing layouts for {length(cellgraphs_loaded)} graphs")
   }
 
-  # Calculate layout for each cell graph object sequentially
-  cellgraphs_loaded <- pblapply(cellgraphs_loaded, function(g) {
-    g <- ComputeLayout(
-      g,
-      layout_method = layout_method,
-      layout_name = layout_name,
-      dim = dim,
-      normalize_layout = normalize_layout,
-      project_on_unit_sphere = project_on_unit_sphere,
-      pivots = pivots,
-      seed = seed,
-      custom_layout_function = custom_layout_function,
-      custom_layout_function_args = custom_layout_function_args,
-      ...
-    )
-    return(g)
-  }, cl = cl)
+  cellgraphs_loaded <- .compute_layout_on_cellgraphs(
+    cellgraphs = cellgraphs_loaded,
+    layout_method = layout_method,
+    layout_name = layout_name,
+    dim = dim,
+    normalize_layout = normalize_layout,
+    project_on_unit_sphere = project_on_unit_sphere,
+    pivots = pivots,
+    seed = seed,
+    custom_layout_function = custom_layout_function,
+    custom_layout_function_args = custom_layout_function_args,
+    cl = cl,
+    ...
+  )
 
   slot(object, name = "cellgraphs")[names(cellgraphs_loaded)] <- cellgraphs_loaded
 
@@ -566,6 +561,194 @@ ComputeLayout.Seurat <- function(
 
   object[[assay]] <- pixel_assay
   return(object)
+}
+
+#' Resolve the layout slot name used when storing computed coordinates
+#'
+#' @param layout_method Layout method name or vector of choices
+#' @param layout_name Optional explicit layout name
+#' @param dim Layout dimensions
+#' @param custom_layout_function Optional custom layout function
+#'
+#' @return A single layout name string
+#'
+#' @noRd
+.resolve_layout_name <- function(
+  layout_method,
+  layout_name,
+  dim,
+  custom_layout_function
+) {
+  if (is.null(custom_layout_function) && is.null(layout_name)) {
+    layout_name <- match.arg(layout_method, choices = c("spectral", "cpmds", "pmds", "wpmds"))
+    if (dim == 3) {
+      layout_name <- paste0(layout_name, "_3d")
+    }
+  }
+  if (!is.null(custom_layout_function) && is.null(layout_name)) {
+    layout_name <- "custom"
+  }
+  assert_single_value(layout_name, type = "string", allow_null = TRUE)
+  return(layout_name)
+}
+
+#' Top-level worker: compute layout coordinates for one tbl_graph
+#'
+#' Defined at package top level so PSOCK workers do not serialize the caller's
+#' enclosing frame (which may contain a full assay / CellGraphList).
+#'
+#' @param g A \code{tbl_graph} object
+#' @param worker_args A list of ComputeLayout.tbl_graph arguments (excluding
+#'   \code{object}), with additional arguments under \code{$dots}
+#'
+#' @return A coordinate \code{tbl_df}
+#'
+#' @noRd
+.compute_layout_tbl_graph_worker <- function(g, worker_args) {
+  do.call(
+    ComputeLayout.tbl_graph,
+    c(
+      list(object = g),
+      worker_args[c(
+        "layout_method",
+        "dim",
+        "normalize_layout",
+        "project_on_unit_sphere",
+        "pivots",
+        "seed",
+        "custom_layout_function",
+        "custom_layout_function_args"
+      )],
+      worker_args$dots
+    )
+  )
+}
+
+#' Top-level worker: compute layouts for a chunk of tbl_graphs
+#'
+#' @param gs A list of \code{tbl_graph} objects
+#' @param worker_args Passed to \code{.compute_layout_tbl_graph_worker}
+#'
+#' @return A list of coordinate \code{tbl_df}s
+#'
+#' @noRd
+.compute_layout_tbl_graph_chunk_worker <- function(gs, worker_args) {
+  lapply(gs, .compute_layout_tbl_graph_worker, worker_args = worker_args)
+}
+
+#' Compute layouts for loaded CellGraph objects with optional parallelization
+#'
+#' Sends only \code{tbl_graph} objects to workers and re-attaches layouts (and
+#' any \code{layout_qc} attribute) on the main process. PSOCK clusters use a
+#' small number of balanced chunks to limit serialization overhead.
+#'
+#' @param cellgraphs A named list of loaded \code{CellGraph} objects
+#' @inheritParams ComputeLayout
+#'
+#' @return The updated list of \code{CellGraph} objects
+#'
+#' @noRd
+.compute_layout_on_cellgraphs <- function(
+  cellgraphs,
+  layout_method = c("spectral", "cpmds", "pmds", "wpmds"),
+  layout_name = NULL,
+  dim = 3,
+  normalize_layout = FALSE,
+  project_on_unit_sphere = FALSE,
+  pivots = 100,
+  seed = 123,
+  custom_layout_function = NULL,
+  custom_layout_function_args = NULL,
+  cl = NULL,
+  ...
+) {
+  layout_name <- .resolve_layout_name(
+    layout_method = layout_method,
+    layout_name = layout_name,
+    dim = dim,
+    custom_layout_function = custom_layout_function
+  )
+
+  tbl_graphs <- lapply(cellgraphs, function(cg) slot(cg, "cellgraph"))
+  worker_args <- list(
+    layout_method = layout_method,
+    dim = dim,
+    normalize_layout = normalize_layout,
+    project_on_unit_sphere = project_on_unit_sphere,
+    pivots = pivots,
+    seed = seed,
+    custom_layout_function = custom_layout_function,
+    custom_layout_function_args = custom_layout_function_args,
+    dots = list(...)
+  )
+
+  layouts <- .compute_layout_tbl_graphs(
+    tbl_graphs = tbl_graphs,
+    worker_args = worker_args,
+    cl = cl
+  )
+
+  for (i in seq_along(cellgraphs)) {
+    cg <- cellgraphs[[i]]
+    layout <- layouts[[i]]
+    layout_qc <- attr(layout, "layout_qc")
+    if (is.null(slot(cg, name = "layout"))) {
+      slot(cg, name = "layout") <- list()
+    }
+    aligned <- .align_layout(
+      layout,
+      node_names = .cg_node_names(slot(cg, name = "cellgraph")),
+      layout_name = layout_name
+    )
+    if (!is.null(layout_qc)) {
+      attr(aligned, "layout_qc") <- layout_qc
+    }
+    slot(cg, name = "layout")[[layout_name]] <- aligned
+    cellgraphs[[i]] <- cg
+  }
+
+  return(cellgraphs)
+}
+
+#' Dispatch layout computation over tbl_graphs, chunking for PSOCK clusters
+#'
+#' @param tbl_graphs A list of \code{tbl_graph} objects
+#' @param worker_args Argument list for layout workers
+#' @param cl Parallel backend passed to \code{pbapply} / \code{parallel}
+#'
+#' @return A list of layout tibbles
+#'
+#' @noRd
+.compute_layout_tbl_graphs <- function(tbl_graphs, worker_args, cl = NULL) {
+  n <- length(tbl_graphs)
+  if (n == 0L) {
+    return(list())
+  }
+
+  if (inherits(cl, "cluster")) {
+    n_chunks <- min(n, max(length(cl), 2L * length(cl)))
+    chunk_ids <- split(
+      seq_len(n),
+      sort(rep_len(seq_len(n_chunks), n))
+    )
+    chunks <- lapply(chunk_ids, function(idx) tbl_graphs[idx])
+    chunk_layouts <- pblapply(
+      chunks,
+      FUN = .compute_layout_tbl_graph_chunk_worker,
+      worker_args = worker_args,
+      cl = cl
+    )
+    return(unlist(chunk_layouts, recursive = FALSE, use.names = FALSE))
+  }
+
+  return(
+    pblapply(
+      tbl_graphs,
+      FUN = .compute_layout_tbl_graph_worker,
+      worker_args = worker_args,
+      cl = cl
+    )
+  )
 }
 
 #' Validate a custom layout function

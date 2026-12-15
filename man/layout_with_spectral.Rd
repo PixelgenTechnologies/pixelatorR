@@ -39,7 +39,10 @@ coordinates. By default, no jitter is applied.}
 eigenvalues/singular values.}
 
 \item{...}{Additional arguments passed to \code{RSpectra::eigs_sym} or
-\code{irlba::irlba}.}
+\code{irlba::irlba}. For the SVD solver, \code{tol} controls irlba
+convergence (default \code{1e-5}). Looser values such as \code{tol = 1e-4}
+can reduce runtime slightly; \code{tol = 1e-3} is generally too loose for
+stable layout coordinates.}
 }
 \value{
 A numeric matrix of layout coordinates with \code{dim} columns named
@@ -93,10 +96,11 @@ finding the largest singular values of the normalized biadjacency matrix.
 This allows replacing the eigenvalue solver with an SVD solver tailored for
 rectangular data, which often converges faster.
 \enumerate{
-\item Compute the sparse biadjacency matrix \eqn{B}, the diagonal degree
-matrices \eqn{D_1} (row sums of \eqn{B}) and \eqn{D_2} (column sums of
-\eqn{B}), then form the normalized biadjacency matrix
-\eqn{B_{\mathrm{norm}} = D_1^{-1/2} B D_2^{-1/2}}.
+\item Build the sparse biadjacency matrix \eqn{B} directly from the integer
+edge list (without materializing the full symmetric adjacency matrix),
+compute diagonal degree matrices \eqn{D_1} (row sums of \eqn{B}) and
+\eqn{D_2} (column sums of \eqn{B}), then form the normalized biadjacency
+matrix \eqn{B_{\mathrm{norm}} = D_1^{-1/2} B D_2^{-1/2}}.
 \item Use singular value decomposition (\code{irlba::irlba}) to compute the
 \code{dim + 1} largest-magnitude singular values and their singular vectors
 from \eqn{B_{\mathrm{norm}}}. For a connected graph, the largest singular
