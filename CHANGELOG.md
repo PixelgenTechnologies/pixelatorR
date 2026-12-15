@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `SummarizeLayoutQC()` reports average degree, node-radius excess kurtosis,
+  elongation, and flatness for a stored layout, and whether it passes the
+  QC thresholds. `FilterCellsByLayoutQC()` removes cells whose layout fails
+  those thresholds.
+
 ### Deprecated
 
 - Soft-deprecated `DifferentialProximityAnalysis.data.frame()` and Seurat
