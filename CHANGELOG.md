@@ -86,6 +86,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `cell_plot_to_arrow()`, `cell_plot_from_arrow()`, `cell_plot_write_arrow()`,
+  and `cell_plot_read_arrow()` carry a built cell plot as one Arrow table with
+  a JSON spec in its schema metadata. The format is the scene protocol that the
+  `pixelator_plot` Python package also reads and writes, so a scene built in
+  either language can be drawn by either renderer or by the JavaScript viewer.
+  `autoplot()` now draws a `cell_plot_built` object, such as one read from a
+  scene file.
 - `PixelDB$new()` gains optional `threads` and `memory_limit` arguments to
   configure DuckDB execution threads and buffer pool memory per connection, and
   respects the internal `pixelatorR.read_only` R option (default `TRUE`).
