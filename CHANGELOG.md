@@ -29,9 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   candidate parent groups by their summed Stage 1 projection rather than each
   parent's single highest-scoring sub-centroid, matching Stage 1 parent
   proportions (`prop`).
-- `lcc_sizes()` and `lcc_curve()` opt in to the `duckpgq` SQL/PGQ grammar on
-  DuckDB 2.0+, and the stale duckdb `<= 1.5.0` compatibility warning in
-  `lcc_curve()` has been removed.
+- `lcc_sizes()` and `lcc_curve()` now abort with an informative error when
+  `duckdb` > 1.5.0 is installed, flagging that these `duckpgq`-based methods
+  are currently only supported with earlier `duckdb` versions.
 - `DensityScatterPlot(..., margin_density = TRUE)` now uses
   `coord_cartesian(expand = FALSE)` with the main scatter plot's built axis
   ranges instead of scale `limits`, avoiding out-of-range data drops and KDE

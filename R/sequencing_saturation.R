@@ -1384,16 +1384,18 @@ downsample_to_parquet <- function(
   return(tibble(fracs = fracs, pq_files = pq_paths))
 }
 
-# DuckDB 2.0+ requires opting in to the SQL/PGQ grammar provided by duckpgq
-# before `CREATE PROPERTY GRAPH` can be parsed.
-.load_duckpgq <- function(con) {
-  DBI::dbExecute(con, "INSTALL duckpgq FROM community")
-  DBI::dbExecute(con, "LOAD duckpgq")
-  duckdb_v <- as.character(utils::packageVersion("duckdb"))
-  if (utils::compareVersion(duckdb_v, "2.0.0") >= 0) {
-    DBI::dbExecute(con, "SET active_grammar_extensions = ['duckpgq']")
+.check_duckpgq_duckdb_version <- function(call = rlang::caller_env()) {
+  duckdb_v <- utils::packageVersion("duckdb")
+  if (utils::compareVersion(as.character(duckdb_v), "1.5.0") > 0) {
+    cli::cli_abort(
+      paste0(
+        "This method is currently only supported with {.pkg duckdb} <= 1.5.0 ",
+        "due to {.pkg duckpgq} compatibility issues, but {.pkg duckdb} ",
+        "version {.val {duckdb_v}} is installed."
+      ),
+      call = call
+    )
   }
-  invisible(con)
 }
 
 #' Compute LCC sizes from downsampled edgelists
@@ -1442,6 +1444,8 @@ lcc_sizes <- function(
   df,
   mc_cores = 1
 ) {
+  .check_duckpgq_duckdb_version()
+
   assert_class(df, "tbl_df")
   for (f in df$pq_files) {
     assert_file_exists(f)
@@ -1455,7 +1459,8 @@ lcc_sizes <- function(
     con <- DBI::dbConnect(duckdb::duckdb(bigint = "integer64"), dbdir = ":memory:")
     on.exit(DBI::dbDisconnect(con), add = TRUE)
 
-    .load_duckpgq(con)
+    DBI::dbExecute(con, "INSTALL duckpgq FROM community")
+    DBI::dbExecute(con, "LOAD duckpgq")
 
     # Create table from the current parquet file
     pq_path <- df$pq_files[i]
@@ -1636,6 +1641,8 @@ lcc_curve <- function(
   mc_cores = 1,
   verbose = TRUE
 ) {
+  .check_duckpgq_duckdb_version()
+
   assert_single_value(pxl_file, type = "string")
   assert_pxl_file(pxl_file)
   assert_vector(components, type = "character", n = 1)
