@@ -138,7 +138,10 @@ AnnotateCells <- function(
     cli::cli_warn(
       c(
         "!" = "Doublet prediction is calibrated for CLR-normalized data.",
-        "i" = "Using {.arg normalization_method} = {.val {normalization_method}} can inflate the number of predicted doublets."
+        "i" = paste(
+          "Using {.arg normalization_method} = {.val {normalization_method}}",
+          "can inflate the number of predicted doublets."
+        )
       )
     )
   }
