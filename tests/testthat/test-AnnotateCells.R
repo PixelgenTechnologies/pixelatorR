@@ -160,6 +160,20 @@ test_that("annotate_cells works as expected", {
   expect_equal(unname(is.na(query_dbl$doublet_pair)), c(TRUE, TRUE, FALSE, FALSE))
   expect_gt(query_dbl$doublet_score["doublet_cd4_mono"], 0.4)
   expect_gt(query_dbl$doublet_score["doublet_b_cd4"], 0.4)
+
+  expect_warning(
+    AnnotateCells(
+      query_dbl[, 1:4],
+      reference,
+      query_assay = "PNA",
+      reference_assay = "PNA",
+      reference_groups = "celltype.l1",
+      normalization_method = "LogNormalize",
+      predict_doublets = TRUE,
+      verbose = FALSE
+    ),
+    regexp = "calibrated for CLR-normalized data"
+  )
 })
 
 test_that("AnnotateCells requires JoinLayers after merge on Assay5", {
