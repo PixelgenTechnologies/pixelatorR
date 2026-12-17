@@ -144,6 +144,7 @@ Collate:
     'pixelatorR-package.R'
     'pixelatorR_style.R'
     'proximity_scores.R'
+    'qc_layouts.R'
     'read_edgelist.R'
     'reexports.R'
     'remove_cell_graphs.R'
