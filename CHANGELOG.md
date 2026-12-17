@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `AnnotateCells(..., method = "nnls")` Stage 2 pairwise fine-tuning now ranks
+  candidate parent groups by their summed Stage 1 projection rather than each
+  parent's single highest-scoring sub-centroid, matching Stage 1 parent
+  proportions (`prop`).
 - `DensityScatterPlot(..., margin_density = TRUE)` now uses
   `coord_cartesian(expand = FALSE)` with the main scatter plot's built axis
   ranges instead of scale `limits`, avoiding out-of-range data drops and KDE

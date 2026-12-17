@@ -598,10 +598,10 @@ AnnotateCells <- function(
       best_sub_idx <- vapply(sub_indices_by_parent, function(idxs) {
         if (length(idxs) == 1L) idxs else idxs[which.max(scores_i[idxs])]
       }, integer(1))
-      sub_scores <- scores_i[best_sub_idx]
-      ord <- order(sub_scores, decreasing = TRUE)
+      parent_scores <- parent_proj[, i]
+      ord <- order(parent_scores, decreasing = TRUE)
       top_k <- ord[seq_len(k_cands)]
-      top_k <- top_k[sub_scores[top_k] >= sub_scores[top_k[1L]] * min_rel_score]
+      top_k <- top_k[parent_scores[top_k] >= parent_scores[top_k[1L]] * min_rel_score]
       if (length(top_k) <= 1L) {
         return(best_sub_idx[ord[1L]])
       }
