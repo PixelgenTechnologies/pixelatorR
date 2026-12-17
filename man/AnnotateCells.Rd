@@ -59,7 +59,8 @@ meaning that no threshold is used.}
 \item{predict_doublets}{If TRUE, compute a heterotypic doublet score and candidate
 cell type pair using the first group in \code{reference_groups} when
 \code{method = "nnls"}, adding \code{doublet_score} and \code{doublet_pair}
-columns to the object metadata, Default: FALSE}
+columns to the object metadata. Intended for CLR-normalized data; other
+normalizations can inflate the number of predicted doublets, Default: FALSE}
 
 \item{min_doublet_score}{Minimum doublet score required to report a candidate
 cell type pair in \code{doublet_pair} when \code{predict_doublets = TRUE}.

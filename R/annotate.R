@@ -35,7 +35,8 @@
 #' @param predict_doublets If TRUE, compute a heterotypic doublet score and candidate
 #' cell type pair using the first group in \code{reference_groups} when
 #' \code{method = "nnls"}, adding \code{doublet_score} and \code{doublet_pair}
-#' columns to the object metadata, Default: FALSE
+#' columns to the object metadata. Intended for CLR-normalized data; other
+#' normalizations can inflate the number of predicted doublets, Default: FALSE
 #' @param min_doublet_score Minimum doublet score required to report a candidate
 #' cell type pair in \code{doublet_pair} when \code{predict_doublets = TRUE}.
 #' Cells with a doublet score below this threshold will have \code{doublet_pair}
@@ -130,6 +131,14 @@ AnnotateCells <- function(
     cli::cli_abort(
       c(
         "x" = "{.arg predict_doublets} is only supported when {.arg method} is {.val nnls}."
+      )
+    )
+  }
+  if (predict_doublets && !skip_normalization && normalization_method != "CLR") {
+    cli::cli_warn(
+      c(
+        "!" = "Doublet prediction is calibrated for CLR-normalized data.",
+        "i" = "Using {.arg normalization_method} = {.val {normalization_method}} can inflate the number of predicted doublets."
       )
     )
   }
