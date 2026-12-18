@@ -362,7 +362,7 @@ test_that("A scene file round trips in the stream and the file format", {
 test_that("A file that is not Arrow is a clear error", {
   path <- withr::local_tempfile(fileext = ".arrow")
   writeLines("this is not arrow", path)
-  expect_error(cell_plot_read_arrow(path), "not an Arrow IPC file")
+  expect_error(cell_plot_read_arrow(path), "not\\s+an Arrow IPC file")
 })
 
 test_that("Reading a scene checks it and names the first rule it breaks", {

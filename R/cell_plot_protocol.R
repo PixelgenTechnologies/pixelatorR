@@ -260,7 +260,8 @@ autoplot.cell_plot_built <- function(object, ...) {
     lock_terms <- .cell_scene_terms(
       normalised$xyz,
       panel_rows = panels$groups,
-      k = object$illuminate$ambient_occlusion_k
+      k = object$illuminate$ambient_occlusion_k,
+      need_occlusion = light$weights[[3]] > 0
     )
     lit <- .cell_scene_lit(object, n, panels$groups)
     rendered <- .cell_scene_shade(
@@ -353,7 +354,11 @@ autoplot.cell_plot_built <- function(object, ...) {
   if (!identical(depth, object$mapping$z)) {
     cli::cli_warn(
       c(
-        "!" = "The scene protocol sizes points by the depth along the camera, and {.field depth} is mapped to {.field {depth}}, not {.field {object$mapping$z}}.",
+        "!" = paste(
+          "The scene protocol sizes points by the depth along the camera,",
+          "and {.field depth} is mapped to {.field {depth}},",
+          "not {.field {object$mapping$z}}."
+        ),
         "i" = "Depth sizing is turned off in the scene."
       )
     )
@@ -432,8 +437,8 @@ autoplot.cell_plot_built <- function(object, ...) {
 .cell_scene_panels <- function(object, n) {
   grid <- object$grid
   data <- object$data
-  rows <- .cell_scene_axis(data, grid$rows, n)
-  cols <- .cell_scene_axis(data, grid$cols, n)
+  rows <- .cell_scene_axis(data, grid$rows, n, axis_name = "rows", limit = 10L)
+  cols <- .cell_scene_axis(data, grid$cols, n, axis_name = "cols", limit = 20L)
   facet <- if (is.null(rows$axis) && is.null(cols$axis)) {
     NULL
   } else {
@@ -449,13 +454,21 @@ autoplot.cell_plot_built <- function(object, ...) {
   ))
 }
 
-.cell_scene_axis <- function(data, column, n) {
+.cell_scene_axis <- function(data, column, n, axis_name, limit) {
   if (is.null(column)) {
     return(list(axis = NULL, index = rep(0L, n)))
   }
   values <- data[[column]]
   levels <- .cell_plot_facet_levels(values)
   labels <- vapply(levels, .cell_plot_facet_label, character(1))
+  if (length(labels) > limit) {
+    cli::cli_abort(
+      c(
+        "x" = "The scene protocol allows at most {limit} facet {axis_name} levels.",
+        "i" = "Column {.field {column}} has {length(labels)} levels."
+      )
+    )
+  }
   value_labels <- ifelse(is.na(values), "NA", as.character(values))
   index <- match(value_labels, labels) - 1L
   return(list(
@@ -518,7 +531,7 @@ autoplot.cell_plot_built <- function(object, ...) {
 
 # The volume and occlusion terms of each panel, from the scaled coordinates.
 # Both are rescaled to 0-1 over the panel. A panel of one point carries 0.5.
-.cell_scene_terms <- function(xyz, panel_rows, k) {
+.cell_scene_terms <- function(xyz, panel_rows, k, need_occlusion = TRUE) {
   n <- nrow(xyz)
   volume <- rep(0.5, n)
   occlusion <- rep(0.5, n)
@@ -528,10 +541,12 @@ autoplot.cell_plot_built <- function(object, ...) {
     }
     coordinates <- xyz[rows, , drop = FALSE]
     volume[rows] <- .cell_volume_illumination(coordinates)
-    occlusion[rows] <- .cell_ambient_occlusion_illumination(
-      coordinates,
-      k = min(k %||% 20L, length(rows) - 1L)
-    )
+    if (need_occlusion) {
+      occlusion[rows] <- .cell_ambient_occlusion_illumination(
+        coordinates,
+        k = min(k %||% 20L, length(rows) - 1L)
+      )
+    }
   }
   return(list(volume = volume, occlusion = occlusion))
 }
