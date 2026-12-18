@@ -17,7 +17,7 @@ rgb_row_major <- function(hex) {
 }
 
 # Shade the fixture rows with R's shader, for one camera.
-shade_reference <- function(fixture, camera) {
+shade_reference <- function(fixture, camera, start_roll = 0) {
   channels <- matrix(fixture$unlit, ncol = 3, byrow = TRUE)
   unlit <- grDevices::rgb(
     channels[, 1], channels[, 2], channels[, 3],
@@ -43,7 +43,7 @@ shade_reference <- function(fixture, camera) {
     start = c(
       tilt = fixture$base_camera$rotationX,
       orbit = fixture$base_camera$rotationOrbit,
-      roll = 0
+      roll = start_roll
     )
   )
   return(rgb_row_major(shaded))
@@ -72,6 +72,32 @@ test_that("R shades the fixture like Python after the camera turns", {
   expect_channels_close(
     shade_reference(fixture, turned),
     as.numeric(fixture$camera_expected)
+  )
+})
+
+test_that("R shades the rolled fixture like Python at the starting camera", {
+  fixture <- lock_reference()
+  base <- c(
+    tilt = fixture$base_camera$rotationX,
+    orbit = fixture$base_camera$rotationOrbit,
+    roll = fixture$roll
+  )
+  expect_channels_close(
+    shade_reference(fixture, base, start_roll = fixture$roll),
+    as.numeric(fixture$base_expected)
+  )
+})
+
+test_that("R shades the rolled fixture like Python after the camera turns", {
+  fixture <- lock_reference()
+  turned <- c(
+    tilt = fixture$camera$rotationX,
+    orbit = fixture$camera$rotationOrbit,
+    roll = fixture$roll
+  )
+  expect_channels_close(
+    shade_reference(fixture, turned, start_roll = fixture$roll),
+    as.numeric(fixture$rolled_camera_expected)
   )
 })
 
