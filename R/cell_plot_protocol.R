@@ -612,13 +612,8 @@ autoplot.cell_plot_built <- function(object, ...) {
   camera,
   start = .cell_scene_top_down
 ) {
-  base_axes <- .cell_scene_camera_axes(start[["tilt"]], start[["orbit"]])
   direction <- as.numeric(light$direction)
-  lamp <- c(
-    sum(direction * base_axes$right),
-    sum(direction * base_axes$up),
-    sum(direction * base_axes$toward)
-  )
+  lamp <- as.numeric(.cell_scene_project(matrix(direction, nrow = 1L), start))
   screen <- .cell_scene_project(xyz, camera)
   along <- as.numeric(screen %*% lamp)
   weights <- as.numeric(light$weights)

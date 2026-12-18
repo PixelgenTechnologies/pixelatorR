@@ -543,3 +543,70 @@ test_that("The locked Python fixture can be shaded for another camera", {
     sort(turned$color$illuminated)
   ))
 })
+
+test_that("Locked light honors a nonzero camera.initial.roll", {
+  skip_if_not_installed("FNN")
+  set.seed(7)
+  layout <- tibble::tibble(
+    x = stats::rnorm(40),
+    y = stats::rnorm(40),
+    z = stats::rnorm(40),
+    marker = stats::runif(40)
+  )
+  table <- cell_plot(layout, color = marker) |>
+    cell_illuminate(lock_light = TRUE, ambient_occlusion_k = 5L) |>
+    cell_plot_to_arrow()
+
+  spec <- scene_spec(table)
+  spec$camera$initial <- list(tilt = 35, orbit = 25, roll = 30)
+  rolled_table <- with_metadata(
+    table,
+    pixelator.spec = jsonlite::toJSON(spec, auto_unbox = TRUE, null = "null")
+  )
+
+  # Direct locked re-shading at camera == camera.initial must match baked r, g, b.
+  df <- as.data.frame(rolled_table)
+  xyz <- cbind(x = df$x, y = df$y, z = df$z)
+  baked <- toupper(grDevices::rgb(df$r, df$g, df$b, maxColorValue = 255))
+  unlit <- toupper(grDevices::rgb(df$ur, df$ug, df$ub, maxColorValue = 255))
+  start_cam <- c(tilt = 35, orbit = 25, roll = 30)
+  reshaded_start <- .cell_scene_shade(
+    unlit = unlit,
+    xyz = xyz,
+    groups = list(seq_len(nrow(df))),
+    terms = list(volume = df$volume, occlusion = df$occlusion),
+    lit = df$lit == 1L,
+    light = spec$light,
+    camera = start_cam,
+    start = start_cam
+  )
+  expect_equal(reshaded_start, baked)
+
+  # At camera = NULL, cell_plot_from_arrow keeps baked colors and projects with initial roll.
+  at_start <- cell_plot_from_arrow(rolled_table)
+  expected_pos <- .cell_scene_project(xyz, start_cam)
+  order_start <- order(expected_pos[, "z"])
+  expect_equal(at_start$color$illuminated, baked[order_start])
+  expect_equal(at_start$data$x, unname(expected_pos[order_start, "x"]), tolerance = 1e-12)
+  expect_equal(at_start$data$y, unname(expected_pos[order_start, "y"]), tolerance = 1e-12)
+
+  # At an overridden camera, points project with the overridden pose and re-shade consistently.
+  override <- c(tilt = 60, orbit = -40, roll = 45)
+  moved <- cell_plot_from_arrow(rolled_table, camera = override)
+  expected_moved_pos <- .cell_scene_project(xyz, override)
+  order_moved <- order(expected_moved_pos[, "z"])
+  expected_moved_colors <- .cell_scene_shade(
+    unlit = unlit,
+    xyz = xyz,
+    groups = list(seq_len(nrow(df))),
+    terms = list(volume = df$volume, occlusion = df$occlusion),
+    lit = df$lit == 1L,
+    light = spec$light,
+    camera = override,
+    start = start_cam
+  )
+  expect_equal(moved$data$x, unname(expected_moved_pos[order_moved, "x"]), tolerance = 1e-12)
+  expect_equal(moved$data$y, unname(expected_moved_pos[order_moved, "y"]), tolerance = 1e-12)
+  expect_equal(moved$color$illuminated, expected_moved_colors[order_moved])
+  expect_false(identical(moved$color$illuminated, at_start$color$illuminated))
+})
