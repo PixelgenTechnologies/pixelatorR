@@ -90,7 +90,7 @@ test_that("The spec carries the camera, cells, facets, theme, and color scale", 
   expect_equal(spec$producer$name, "pixelatorR")
 })
 
-test_that("Coordinates are centred with a median distance of one", {
+test_that("Coordinates are centered with a median distance of one", {
   built <- cell_plot(scene_layout()) |> build_cell_plot()
   table <- cell_plot_to_arrow(built)
   xyz <- cbind(

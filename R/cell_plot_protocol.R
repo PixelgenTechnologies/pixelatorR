@@ -53,8 +53,8 @@
 #' ([cell_plot_from_arrow()]), by the `pixelator_plot` Python package, or by
 #' its JavaScript viewer.
 #'
-#' Coordinates are centred on the cell and scaled so the median distance from
-#' the centre is 1. The shift and factor are kept in the spec. Sizes are pixel
+#' Coordinates are centered on the cell and scaled so the median distance from
+#' the center is 1. The shift and factor are kept in the spec. Sizes are pixel
 #' diameters before depth sizing, and the focal distance is in the scaled
 #' units. The starting camera looks down the z axis.
 #'
@@ -336,11 +336,11 @@ autoplot.cell_plot_built <- function(object, ...) {
 # Shift each cell to its centroid and scale so the median distance is 1.
 .cell_scene_normalise <- function(xyz) {
   center <- colMeans(xyz)
-  centred <- sweep(xyz, 2, center)
-  median_distance <- stats::median(sqrt(rowSums(centred^2)))
+  centered <- sweep(xyz, 2, center)
+  median_distance <- stats::median(sqrt(rowSums(centered^2)))
   scale <- if (median_distance > 0) 1 / median_distance else 1
   return(list(
-    xyz = centred * scale,
+    xyz = centered * scale,
     center = unname(center),
     scale = scale
   ))
