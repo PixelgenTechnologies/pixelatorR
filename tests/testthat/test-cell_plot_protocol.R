@@ -340,7 +340,8 @@ test_that("A scene file round trips in the stream and the file format", {
   built <- cell_plot(scene_layout(), color = marker) |>
     cell_grid(cols = grp) |>
     build_cell_plot()
-  path <- withr::local_tempfile(fileext = ".arrow")
+  path <- tempfile(fileext = ".arrow")
+  on.exit(unlink(path, force = TRUE), add = TRUE)
   expect_invisible(cell_plot_write_arrow(built, path))
   back <- cell_plot_read_arrow(path)
   expect_equal(
@@ -350,7 +351,8 @@ test_that("A scene file round trips in the stream and the file format", {
 
   table <- cell_plot_read_arrow(path, as_table = TRUE)
   expect_s3_class(table, "ArrowTabular")
-  file_path <- withr::local_tempfile(fileext = ".feather")
+  file_path <- tempfile(fileext = ".feather")
+  on.exit(unlink(file_path, force = TRUE), add = TRUE)
   arrow::write_ipc_file(table, file_path)
   expect_equal(
     nrow(cell_plot_read_arrow(file_path)$data),
@@ -360,7 +362,8 @@ test_that("A scene file round trips in the stream and the file format", {
 })
 
 test_that("A file that is not Arrow is a clear error", {
-  path <- withr::local_tempfile(fileext = ".arrow")
+  path <- tempfile(fileext = ".arrow")
+  on.exit(unlink(path, force = TRUE), add = TRUE)
   writeLines("this is not arrow", path)
   expect_error(cell_plot_read_arrow(path), "not\\s+an Arrow IPC file")
 })
