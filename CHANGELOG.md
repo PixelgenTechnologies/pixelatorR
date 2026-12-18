@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `duckdb` is now pinned to `>= 2.0.1` and minimum `R` version bumped to `>= 4.2.0` (required by `duckdb` 2.0.1).
+- `duckdb` is now pinned to `>= 2.0.1`, `dbplyr` (in `Suggests`) to `>= 2.6.0`,
+  and minimum `R` version bumped to `>= 4.2.0` (required by `duckdb` 2.0.1).
 - Faster layout computation in `ComputeLayout()` / `layout_with_spectral()`:
   skip redundant vertex-table materialization, build the SVD biadjacency
   matrix directly from the integer edge list, and reduce PSOCK parallel

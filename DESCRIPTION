@@ -52,7 +52,7 @@ Suggests:
     pheatmap,
     plotly,
     ComplexHeatmap,
-    dbplyr,
+    dbplyr (>= 2.6.0),
     reticulate,
     MASS,
     limma,
