@@ -103,6 +103,7 @@ Collate:
     'cell_plot_interactive.R'
     'cell_plot_modifiers.R'
     'cell_plot_plotly.R'
+    'cell_plot_protocol.R'
     'cell_plot_rgl.R'
     'cell_segmentation.R'
     'coarsened_pmds.R'
