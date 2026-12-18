@@ -397,7 +397,7 @@ test_that("downsample_to_parquet works as expected", {
 })
 
 duckdb_v <- packageVersion("duckdb")
-if (!utils::compareVersion(as.character(duckdb_v), "1.5.0") > 0) {
+if (utils::compareVersion(as.character(duckdb_v), "1.5.0") <= 0) {
   # lcc_sizes
   test_that("lcc_sizes works as expected", {
     expect_no_error(pg_files <- downsample_to_parquet(minimal_pna_pxl_file(), components = "0a45497c6bfbfb22", fracs = 0.1, outdir = tempdir()))
@@ -418,5 +418,14 @@ if (!utils::compareVersion(as.character(duckdb_v), "1.5.0") > 0) {
     expect_error(lcc_curve(minimal_pna_pxl_file(), "Invalid"))
     expect_error(lcc_curve(minimal_pna_pxl_file(), "0a45497c6bfbfb22", fracs = "Invalid"))
     expect_error(lcc_curve(minimal_pna_pxl_file(), "0a45497c6bfbfb22", outdir = FALSE))
+  })
+} else {
+  test_that("lcc_sizes and lcc_curve abort on unsupported duckdb versions", {
+    pg_files <- downsample_to_parquet(minimal_pna_pxl_file(), components = "0a45497c6bfbfb22", fracs = 0.1, outdir = tempdir())
+    expect_error(lcc_sizes(pg_files), regexp = "duckdb.*1\\.5\\.0")
+    expect_error(
+      lcc_curve(minimal_pna_pxl_file(), components = "0a45497c6bfbfb22", fracs = 0.1, outdir = tempdir()),
+      regexp = "duckdb.*1\\.5\\.0"
+    )
   })
 }

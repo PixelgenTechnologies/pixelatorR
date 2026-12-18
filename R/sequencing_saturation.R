@@ -1384,6 +1384,20 @@ downsample_to_parquet <- function(
   return(tibble(fracs = fracs, pq_files = pq_paths))
 }
 
+.check_duckpgq_duckdb_version <- function(call = rlang::caller_env()) {
+  duckdb_v <- utils::packageVersion("duckdb")
+  if (utils::compareVersion(as.character(duckdb_v), "1.5.0") > 0) {
+    cli::cli_abort(
+      paste0(
+        "This method is currently only supported with {.pkg duckdb} <= 1.5.0 ",
+        "due to {.pkg duckpgq} compatibility issues, but {.pkg duckdb} ",
+        "version {.val {duckdb_v}} is installed."
+      ),
+      call = call
+    )
+  }
+}
+
 #' Compute LCC sizes from downsampled edgelists
 #'
 #' Calculates the sizes of the largest connected components (LCCs) from a set
@@ -1430,6 +1444,8 @@ lcc_sizes <- function(
   df,
   mc_cores = 1
 ) {
+  .check_duckpgq_duckdb_version()
+
   assert_class(df, "tbl_df")
   for (f in df$pq_files) {
     assert_file_exists(f)
@@ -1625,13 +1641,7 @@ lcc_curve <- function(
   mc_cores = 1,
   verbose = TRUE
 ) {
-  duckdb_v <- utils::packageVersion("duckdb")
-  if (utils::compareVersion(as.character(duckdb_v), "1.5.0") > 0) {
-    cli_alert_warning(
-      "This function is only tested with duckdb <= 1.5.0, but you have {.pkg duckdb} version {.val {duckdb_v}}
-      installed. This may result in compatibility issues with {.pkg duckpgq}."
-    )
-  }
+  .check_duckpgq_duckdb_version()
 
   assert_single_value(pxl_file, type = "string")
   assert_pxl_file(pxl_file)

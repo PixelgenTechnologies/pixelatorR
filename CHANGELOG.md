@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `duckdb` is now pinned to `>= 2.0.1`, `dbplyr` (in `Suggests`) to `>= 2.6.0`,
+  and minimum `R` version bumped to `>= 4.2.0` (required by `duckdb` 2.0.1).
 - Faster layout computation in `ComputeLayout()` / `layout_with_spectral()`:
   skip redundant vertex-table materialization, build the SVD biadjacency
   matrix directly from the integer edge list, and reduce PSOCK parallel
@@ -28,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   candidate parent groups by their summed Stage 1 projection rather than each
   parent's single highest-scoring sub-centroid, matching Stage 1 parent
   proportions (`prop`).
+- `lcc_sizes()` and `lcc_curve()` now abort with an informative error when
+  `duckdb` > 1.5.0 is installed, flagging that these `duckpgq`-based methods
+  are currently only supported with earlier `duckdb` versions.
 - `DensityScatterPlot(..., margin_density = TRUE)` now uses
   `coord_cartesian(expand = FALSE)` with the main scatter plot's built axis
   ranges instead of scale `limits`, avoiding out-of-range data drops and KDE
